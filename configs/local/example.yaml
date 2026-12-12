@@ -1,11 +1,11 @@
 # @package _global_
-# Cấu hình RIÊNG của máy này. Copy thành configs/local/default.yaml rồi sửa.
-# File default.yaml không được commit (xem .gitignore).
+# Settings for THIS machine. Copy to configs/local/default.yaml and edit.
+# default.yaml is not committed (see .gitignore).
 
-host_label: laptop-i7-9750h   # tên máy theo cấu hình phần cứng; không dùng tên người
-n_workers: 4                  # số job song song: <= số nhân vật lý, và đủ RAM cho mỗi job
+host_label: laptop-i7-9750h   # name the machine by its hardware, never by a person
+n_workers: 4                  # parallel jobs: <= physical cores, with enough RAM per job
 
-# Bỏ comment nếu cần:
+# Uncomment if needed:
 # paths:
-#   data: D:/datasets/svmscale          # để dữ liệu ở ổ khác
-#   results: ${paths.root}/results       # CHỈ máy được giao chạy chính thức mới trỏ vào results/
+#   data: D:/datasets/svmscale          # keep data on another drive
+#   results: ${paths.root}/results       # ONLY the machine assigned to official runs writes results/

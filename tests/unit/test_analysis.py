@@ -46,10 +46,18 @@ def _write(root, rows):
 def root(tmp_path):
     rows = [_row(m, n, s) for m in ("rbf_svm", "logreg") for n in (100, 1000) for s in range(3)]
     rows += [
-        _row("rbf_svm", 10000, 0, status="timeout", error="fit quá 60 s", t_fit_s=None, acc=None),
-        _row("rbf_svm", 20000, 0, status="skipped", error="bỏ qua", t_fit_s=None, acc=None),
         _row(
-            "logreg", 10000, 0, status="timeout", error="predict quá 60 s", acc=None, t_pred_s=None
+            "rbf_svm", 10000, 0, status="timeout", error="fit exceeded 60 s", t_fit_s=None, acc=None
+        ),
+        _row("rbf_svm", 20000, 0, status="skipped", error="skipped", t_fit_s=None, acc=None),
+        _row(
+            "logreg",
+            10000,
+            0,
+            status="timeout",
+            error="predict exceeded 60 s",
+            acc=None,
+            t_pred_s=None,
         ),
         _row("new_model", 100, 0, params_status="default"),
     ]
@@ -94,7 +102,7 @@ def test_summarize_and_timeouts(root):
     s = summarize(df, "acc").query("model == 'rbf_svm'")
     assert s["n_train"].tolist() == [100, 1000] and (s["count"] == 3).all()
     fit = summarize(df, "t_fit_s", ("ok", "timeout")).query("model == 'logreg'")
-    assert 10000 in fit["n_train"].tolist()  # predict quá giờ vẫn có t_fit
+    assert 10000 in fit["n_train"].tolist()  # a predict timeout still has t_fit
     assert set(timeouts(df)["model"]) == {"rbf_svm", "logreg"}
 
 
@@ -142,9 +150,9 @@ def test_mcnemar_counts_and_effect_size():
     y = np.zeros(100, dtype=int)
     a = y.copy()
     b = y.copy()
-    a[:10] = 1  # A sai 10 mẫu
-    b[90:] = 1  # B sai 10 mẫu khác
-    b[:5] = 1  # B sai thêm 5 mẫu mà A cũng sai
+    a[:10] = 1  # A wrong on 10 samples
+    b[90:] = 1  # B wrong on 10 other samples
+    b[:5] = 1  # B also wrong on 5 samples A gets wrong
     r = mcnemar_test(y, a, b)
     assert (r["b"], r["c"]) == (10, 5)
     assert r["diff"] == pytest.approx(r["acc_a"] - r["acc_b"])
@@ -191,7 +199,7 @@ def test_compare_to_reference_uses_predictions(tmp_path):
 
 
 def test_compare_requires_reference(root):
-    with pytest.raises(ValueError, match="tham chiếu"):
+    with pytest.raises(ValueError, match="Reference model"):
         compare_to_reference(
             load_results(root, PROTO, DS),
             "mlp",

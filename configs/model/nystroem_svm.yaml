@@ -1,4 +1,4 @@
-# Xấp xỉ Nyström (Williams & Seeger 2001) với m điểm mốc + SVM tuyến tính.
+# Nystroem approximation (Williams & Seeger 2001) with m landmarks + linear SVM.
 name: nystroem_svm
 params_status: default
 hparams:
@@ -10,7 +10,7 @@ search_space:
 steps:
   - _target_: sklearn.kernel_approximation.Nystroem
     kernel: rbf
-    gamma: ${dataset.gamma}   # PHẢI truyền tường minh: mặc định của Nystroem là 1/n_features
+    gamma: ${dataset.gamma}   # MUST be explicit: Nystroem defaults to 1/n_features
     n_components: ${model.hparams.n_components}
   - _target_: sklearn.svm.LinearSVC
     C: ${model.hparams.C}

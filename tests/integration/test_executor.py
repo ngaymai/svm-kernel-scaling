@@ -1,4 +1,4 @@
-"""Chạy thật các tiến trình con trên dữ liệu toy: kết quả, timeout, lỗi, bỏ n lớn."""
+"""Real child processes on toy data: results, timeouts, errors, skipping larger n."""
 
 from pathlib import Path
 
@@ -60,12 +60,12 @@ def test_ok_jobs_report_metrics_memory_and_predictions(data_root, tmp_path):
     assert 0.5 < r["acc"] <= 1
     assert r["peak_mem_mb"] >= r["baseline_mem_mb"] > 0
     assert r["n_sv"] > 0 and r["converged"] is True
-    assert np.load(tmp_path / "500_1.npy").shape == (500,)  # toy test có 500 mẫu
+    assert np.load(tmp_path / "500_1.npy").shape == (500,)  # the toy test set has 500 samples
 
 
 def test_timeout_kills_job_and_skips_larger_n(data_root):
     steps = [{"_target_": "helpers_models.SleepClassifier", "sleep_per_sample": 0.005}]
-    # n=100: 0.5 s (ok); n=1000: 5 s > timeout 2 s; n=2000: không chạy
+    # n=100: 0.5 s (ok); n=1000: 5 s > 2 s timeout; n=2000: never runs
     results, summary = _run(data_root, steps, [100, 1000, 2000], timeout_s=2.0, n_workers=1)
     assert results[(100, 0)]["status"] == "ok"
     assert results[(1000, 0)]["status"] == "timeout"
@@ -76,7 +76,7 @@ def test_timeout_kills_job_and_skips_larger_n(data_root):
 def test_predict_timeout_keeps_fit_time_and_larger_n(data_root):
     steps = [{"_target_": "helpers_models.SleepClassifier", "predict_sleep": 5.0}]
     results, summary = _run(data_root, steps, [100, 200], timeout_s=1.5, n_workers=2)
-    for n in (100, 200):  # predict quá giờ không làm bỏ n lớn hơn
+    for n in (100, 200):  # a predict timeout does not skip larger n
         r = results[(n, 0)]
         assert r["status"] == "timeout"
         assert "predict" in r["error"]
@@ -89,7 +89,7 @@ def test_errors_are_reported_not_raised(data_root):
     results, summary = _run(data_root, steps, [200, 500])
     assert results[(200, 0)]["status"] == "ok"
     assert results[(500, 0)]["status"] == "error"
-    assert "lỗi cố ý ở n=500" in results[(500, 0)]["error"]
+    assert "deliberate failure at n=500" in results[(500, 0)]["error"]
     assert summary.counts == {"ok": 1, "error": 1}
 
 
@@ -101,7 +101,7 @@ def test_missing_data_is_an_error(tmp_path):
 
 
 def test_custom_class_without_sklearn_constraints_validates():
-    """Class tự viết (không có _parameter_constraints) không bị báo lỗi giả (kịch bản C)."""
+    """A custom class (no _parameter_constraints) gets no false error (scenario C)."""
     from svmscale.models import builder
 
     cfg = {

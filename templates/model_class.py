@@ -1,10 +1,11 @@
-"""<Tên mô hình> (<tác giả, năm>): <một dòng mô tả>.
+"""<Model name> (<author, year>): <one-line description>.
 
-Mẫu class tự cài đặt. Copy thành ``src/svmscale/models/<tên>.py``, đổi tên class, điền phần TODO.
-Hợp đồng (runner kiểm tra trước khi chạy): docs/integration_guide.md, kịch bản C.
+Template for a custom model. Copy to ``src/svmscale/models/<name>.py``, rename the class and fill
+in the TODOs. Contract (checked by the runner before any job): docs/integration_guide.md,
+scenario C.
 
-- Bước biến đổi đặc trưng: giữ ``TransformerMixin`` và ``transform``; xóa ``predict``.
-- Bước phân loại cuối pipeline: đổi sang ``ClassifierMixin``, giữ ``predict``; xóa ``transform``.
+- Feature-map step: keep ``TransformerMixin`` and ``transform``; delete ``predict``.
+- Final classifier step: switch to ``ClassifierMixin``, keep ``predict``; delete ``transform``.
 """
 
 import numpy as np
@@ -12,25 +13,25 @@ from sklearn.base import BaseEstimator, TransformerMixin
 
 
 class MyFeatureMap(BaseEstimator, TransformerMixin):
-    # (1) Mọi tham số khai ở __init__, có mặc định, và CHỈ gán nguyên tên, không xử lý gì thêm.
-    # (2) Có ngẫu nhiên thì phải có tham số tên đúng là `random_state`; runner tự gán theo seed.
+    # (1) Declare every parameter in __init__ with a default and ONLY store it under the same name.
+    # (2) Randomness needs a parameter named exactly `random_state`; the runner sets it per seed.
     def __init__(self, gamma=1.0, n_components=1000, random_state=None):
         self.gamma = gamma
         self.n_components = n_components
         self.random_state = random_state
 
-    # (3) fit(X, y) trả về self. Thuộc tính học được có hậu tố `_`.
+    # (3) fit(X, y) returns self. Learned attributes end with `_`.
     def fit(self, X, y=None):
         rng = np.random.default_rng(self.random_state)
         self.n_features_in_ = X.shape[1]
-        # TODO: học tham số từ X, ví dụ self.W_ = rng.normal(...).astype(np.float32)
+        # TODO: learn parameters from X, e.g. self.W_ = rng.normal(...).astype(np.float32)
         _ = rng
         return self
 
-    # (4) Trả về float32 để tiết kiệm bộ nhớ (ma trận n × n_components).
+    # (4) Return float32 to save memory (an n x n_components matrix).
     def transform(self, X):
-        # TODO: biến đổi X bằng các thuộc tính đã học
+        # TODO: transform X with the learned attributes
         raise NotImplementedError
 
-    # def predict(self, X):  # chỉ khi là bước cuối (ClassifierMixin)
+    # def predict(self, X):  # only for a final step (ClassifierMixin)
     #     ...

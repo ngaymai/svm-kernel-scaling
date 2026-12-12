@@ -35,4 +35,4 @@ def test_plan_skips_done_unless_rerun():
 def test_describe_marks_states():
     todo, all_jobs = plan(**BASE, n_values=[100, 500], seeds=[0], done=set())
     text = describe(all_jobs, todo[1:])
-    assert "bỏ qua" in text and "sẽ chạy" in text and "Tổng: 2 job, sẽ chạy 1." in text
+    assert "skipped" in text and "will run" in text and "Total: 2 jobs, 1 to run." in text

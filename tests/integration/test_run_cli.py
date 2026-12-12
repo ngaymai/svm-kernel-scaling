@@ -1,4 +1,4 @@
-"""Chạy đúng lệnh người dùng gõ: python -m svmscale.run ... trên dữ liệu toy."""
+"""Run the exact command users type: python -m svmscale.run ... on toy data."""
 
 import csv
 import os
@@ -53,7 +53,7 @@ def test_run_writes_csv_then_skips_on_rerun(roots):
 
     second = _cli(roots, "model=logreg")
     assert second.returncode == 0
-    assert "Mọi job đã có kết quả" in second.stderr
+    assert "Every job already has a result" in second.stderr
     assert len(list(csv.DictReader(path.open(encoding="utf-8")))) == 2
 
 
@@ -61,7 +61,7 @@ def test_dry_run_runs_nothing(roots):
     _, results = roots
     out = _cli(roots, "model=linear_svm", "dry_run=true")
     assert out.returncode == 0, out.stderr
-    assert "Tổng: 2 job, sẽ chạy 2." in out.stdout
+    assert "Total: 2 jobs, 2 to run." in out.stdout
     assert not (results / "smoke" / "toy" / "linear_svm.csv").exists()
 
 

@@ -1,18 +1,19 @@
-"""Đọc kết quả tune trên tập val và chọn siêu tham số (playbook §4). Chỉ đọc CSV, không train.
+"""Read validation tuning results and select hyperparameters. Reads CSVs only; never trains.
 
     python -m svmscale.analysis.tuning --dataset covtype
 
-Khác ``load_results``: giữ **mọi** cấu hình (mỗi điểm lưới là một ``config_hash``), vì cần so
-chúng với nhau. Quy tắc chọn:
-- Tiêu chí: ``acc`` trên val (``--metric`` để đổi). Bằng nhau thì lấy cấu hình fit nhanh hơn.
-- Job ``timeout`` coi như không chọn được (quá ngân sách thời gian), vẫn hiện trên bảng.
-- Cấu hình **không hội tụ** (``converged=false``: bộ giải chạm ``max_iter``) cũng bị loại: accuracy
-  và thời gian của nghiệm dở dang không đáng tin. Số cấu hình bị loại ghi ở cột ``n_not_converged``.
-- **Điểm tốt nhất nằm ở mép lưới** của một tham số → cảnh báo: tối ưu có thể nằm ngoài lưới,
-  cần mở rộng lưới rồi tune lại (theo hướng dẫn thực hành của LIBSVM).
+Unlike ``load_results``, keeps **every** configuration (each grid point has its own
+``config_hash``) so they can be compared. Selection rules:
+- Criterion: validation ``acc`` (change with ``--metric``); ties go to the faster fit.
+- ``timeout`` jobs cannot be selected (over the time budget) but still appear in the table.
+- **Non-converged** configurations (``converged=false``: the solver hit ``max_iter``) are also
+  excluded, since an unfinished solution's accuracy and time are unreliable. Their count is in
+  the ``n_not_converged`` column.
+- **Best point on the edge of the grid** for some parameter -> warning: the optimum may lie
+  outside the grid, so widen it and tune again (following the LIBSVM practical guide).
 
-Ghi vào ``<root>/tables/tuning/<dataset>/`` (``best.csv``, ``grid_<model>.csv``) và
-``<root>/figures/tuning/<dataset>/`` (heatmap C×γ hoặc đường theo C).
+Writes ``<root>/tables/tuning/<dataset>/`` (``best.csv``, ``grid_<model>.csv``) and
+``<root>/figures/tuning/<dataset>/`` (C x gamma heatmap, or a curve over C).
 """
 
 from __future__ import annotations
@@ -50,30 +51,30 @@ PARAM_COLS = ["C", "gamma", "D_or_m"]
 def load_tuning(
     root: str | Path, dataset: str, protocol: str = "tuning", *, allow_mixed_hosts: bool = False
 ) -> pd.DataFrame:
-    """Mọi dòng tune, mỗi job chỉ giữ dòng mới nhất; báo lỗi nếu lẫn nhiều máy."""
+    """Every tuning row, latest row per job; raises if several machines are mixed."""
     df = read_raw(root, protocol, dataset)
     if df.empty:
         return df
     hosts = sorted(df["host"].dropna().unique())
     if len(hosts) > 1 and not allow_mixed_hosts:
-        raise MixedHostsError(f"Kết quả tune lẫn nhiều máy: {hosts}")
+        raise MixedHostsError(f"Tuning results mix several machines: {hosts}")
     df = df.sort_values("timestamp").drop_duplicates("key", keep="last")
     return df.reset_index(drop=True)
 
 
 def varying_params(df: pd.DataFrame) -> list[str]:
-    """Các tham số thực sự thay đổi trong lưới của một mô hình."""
+    """Parameters that actually vary in a model's grid."""
     return [c for c in PARAM_COLS if c in df and df[c].nunique(dropna=True) > 1]
 
 
 def best_configs(df: pd.DataFrame, metric: str = "acc") -> pd.DataFrame:
-    """Một dòng cho mỗi mô hình: cấu hình tốt nhất và cờ ``at_edge`` cho từng tham số."""
+    """One row per model: the best configuration and the parameters where it is ``at_edge``."""
     rows = []
     for model, d in df.groupby("model"):
         not_conv = d["converged"].eq(False) if "converged" in d else pd.Series(False, d.index)
         ok = d[(d["status"] == "ok") & d[metric].notna() & ~not_conv]
         if ok.empty:
-            log.warning("%s: không có cấu hình ok và hội tụ nào", model)
+            log.warning("%s: no configuration is both ok and converged", model)
             continue
         best = ok.sort_values([metric, "t_fit_s"], ascending=[False, True]).iloc[0]
         row = {
@@ -98,7 +99,7 @@ def best_configs(df: pd.DataFrame, metric: str = "acc") -> pd.DataFrame:
 
 
 def grid_table(df: pd.DataFrame, model: str, metric: str = "acc") -> pd.DataFrame:
-    """Bảng mọi điểm lưới của một mô hình: tham số, trạng thái, metric, thời gian."""
+    """Every grid point of a model: parameters, status, metric, time."""
     d = df[df["model"] == model]
     cols = [*varying_params(d), "status", metric, "t_fit_s", "t_pred_s", "n_sv"]
     cols = [c for c in cols if c in d]
@@ -113,7 +114,7 @@ def _fmt_param(x: float) -> str:
 
 
 def plot_heatmap(df: pd.DataFrame, model: str, metric: str = "acc") -> Figure:
-    """Lưới 2 tham số (thường C × γ): ô tô màu theo metric, ghi giá trị; timeout ghi 'TO'."""
+    """Two-parameter grid (usually C x gamma): cells coloured by metric, 'TO' = timeout."""
     d = df[df["model"] == model]
     p_row, p_col = varying_params(d)[:2]
     vals = d.pivot_table(index=p_row, columns=p_col, values=metric, aggfunc="mean")
@@ -149,7 +150,7 @@ def plot_heatmap(df: pd.DataFrame, model: str, metric: str = "acc") -> Figure:
     ax.tick_params(colors=INK_2, labelsize=8, length=0)
     for s in ax.spines.values():
         s.set_visible(False)
-    ax.set_title(f"{style_for(model)['label']}: {METRIC_LABEL.get(metric, metric)} trên val",
+    ax.set_title(f"{style_for(model)['label']}: validation {METRIC_LABEL.get(metric, metric)}",
                  color=INK, fontsize=11, loc="left")  # fmt: skip
     cb = fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
     cb.outline.set_visible(False)
@@ -159,12 +160,12 @@ def plot_heatmap(df: pd.DataFrame, model: str, metric: str = "acc") -> Figure:
 
 
 def plot_curve(df: pd.DataFrame, model: str, metric: str = "acc") -> Figure:
-    """Lưới 1 tham số: metric theo tham số (trục log), điểm tốt nhất được tô đậm."""
+    """One-parameter grid: metric versus the parameter (log axis), best point circled."""
     d = df[(df["model"] == model) & (df["status"] == "ok")]
     p = varying_params(df[df["model"] == model])[0]
     g = d.groupby(p)[metric].mean().sort_index()
     st = style_for(model)
-    fig, ax = _new_fig(f"{st['label']}: {METRIC_LABEL.get(metric, metric)} trên val theo {p}")
+    fig, ax = _new_fig(f"{st['label']}: validation {METRIC_LABEL.get(metric, metric)} vs {p}")
     ax.plot(g.index, g.values, color=st["color"], marker=st["marker"], linewidth=2, markersize=6)
     if len(g):
         ax.scatter([g.idxmax()], [g.max()], s=120, facecolors="none", edgecolors=INK, zorder=4)
@@ -177,7 +178,7 @@ def plot_curve(df: pd.DataFrame, model: str, metric: str = "acc") -> Figure:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Tổng hợp kết quả tune và chọn siêu tham số.")
+    ap = argparse.ArgumentParser(description="Summarise tuning results and select hyperparameters.")
     ap.add_argument("--root", default="results")
     ap.add_argument("--protocol", default="tuning")
     ap.add_argument("--dataset", required=True)
@@ -191,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         args.root, args.dataset, args.protocol, allow_mixed_hosts=args.allow_mixed_hosts
     )
     if df.empty:
-        log.error("Không có kết quả tune trong %s/%s/%s", args.root, args.protocol, args.dataset)
+        log.error("No tuning results in %s/%s/%s", args.root, args.protocol, args.dataset)
         return 1
     tables = Path(args.root) / "tables" / args.protocol / args.dataset
     figs = Path(args.root) / "figures" / args.protocol / args.dataset
@@ -214,11 +215,11 @@ def main(argv: list[str] | None = None) -> int:
         print(best.to_string(index=False))
     for _, r in best[best["at_edge"] != ""].iterrows():
         log.warning(
-            "%s: điểm tốt nhất nằm ở mép lưới của %s → mở rộng lưới theo hướng đó rồi tune lại",
+            "%s: best point is on the grid edge for %s; widen the grid that way and tune again",
             r["model"],
             r["at_edge"],
         )
-    log.info("Đã ghi %s và %s", tables, figs)
+    log.info("Wrote %s and %s", tables, figs)
     return 0
 
 

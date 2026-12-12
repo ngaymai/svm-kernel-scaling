@@ -1,5 +1,5 @@
-# Chạy tự động mỗi khi `git commit`. Cài một lần: `pre-commit install`.
-# Phiên bản ruff ở đây giữ trùng với requirements.txt.
+# Runs on every `git commit`. Install once: `pre-commit install`.
+# Keep the ruff version in sync with requirements.txt.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7
@@ -16,4 +16,4 @@ repos:
         args: [--markdown-linebreak-ext=md]
       - id: check-yaml
       - id: check-added-large-files
-        args: [--maxkb=2000]   # chặn lỡ commit dữ liệu hoặc checkpoint
+        args: [--maxkb=2000]   # block accidental commits of data or checkpoints

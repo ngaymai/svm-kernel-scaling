@@ -1,18 +1,17 @@
-"""Kiểm định thống kê giữa các mô hình (playbook §7). Chỉ đọc kết quả, không train.
+"""Statistical tests between models. Reads results only; never trains.
 
     python -m svmscale.analysis.stats --protocol scaling --dataset covtype --reference rbf_svm
 
-Hai phép kiểm định, chọn theo dữ liệu có sẵn:
-- **McNemar** trên dự đoán của cùng tập test, một seed (mặc định seed 0). Dùng được cả khi mô
-  hình đắt (SVC) chỉ chạy 1–3 seed.
-- **Paired t-test** trên accuracy theo seed (cặp theo seed). Chỉ chạy khi có **ít nhất 5 seed**
-  chung; với 3 seed, kiểm định không đủ độ tin cậy (và Wilcoxon với 3 seed không bao giờ đạt
-  p < 0,05).
+Two tests, depending on the available data:
+- **McNemar** on predictions for the same test set at one seed (seed 0 by default). Works even
+  when an expensive model (SVC) only has 1-3 seeds.
+- **Paired t-test** on per-seed accuracy (paired by seed). Only with **at least 5 common seeds**;
+  with 3 seeds the test is unreliable (and Wilcoxon with 3 seeds can never reach p < 0.05).
 
-Mỗi phép kiểm định có hiệu chỉnh Holm–Bonferroni trên toàn bộ các so sánh trong bảng, và luôn
-kèm effect size: chênh lệch accuracy với khoảng tin cậy 95%.
+Every test is Holm-Bonferroni corrected across all comparisons in the table and always reports
+an effect size: the accuracy difference with a 95% confidence interval.
 
-Bảng kết quả được ghi vào ``<root>/tables/<protocol>/<dataset>/compare_<reference>.csv``.
+The table is written to ``<root>/tables/<protocol>/<dataset>/compare_<reference>.csv``.
 """
 
 from __future__ import annotations
@@ -36,18 +35,17 @@ Z95 = 1.959963984540054
 
 
 def mcnemar_test(y_true: np.ndarray, pred_a: np.ndarray, pred_b: np.ndarray) -> dict[str, float]:
-    """McNemar cho hai bộ phân loại trên cùng tập test.
+    """McNemar test for two classifiers on the same test set.
 
-    ``b``: A đúng, B sai; ``c``: A sai, B đúng. Dùng kiểm định chính xác (nhị thức) khi
-    ``b + c < 25``, ngược lại dùng chi-bình phương có hiệu chỉnh liên tục.
-    Effect size: ``acc_A - acc_B = (b - c) / n`` với khoảng tin cậy Wald cho hiệu hai tỉ lệ
-    ghép cặp.
+    ``b``: A right, B wrong; ``c``: A wrong, B right. Exact (binomial) test when ``b + c < 25``,
+    otherwise chi-squared with continuity correction.
+    Effect size: ``acc_A - acc_B = (b - c) / n`` with a Wald interval for paired proportions.
     """
     from statsmodels.stats.contingency_tables import mcnemar
 
     y_true, pred_a, pred_b = map(np.asarray, (y_true, pred_a, pred_b))
     if not (len(y_true) == len(pred_a) == len(pred_b)):
-        raise ValueError("y_true, pred_a, pred_b phải cùng độ dài")
+        raise ValueError("y_true, pred_a and pred_b must have the same length")
     ok_a, ok_b = pred_a == y_true, pred_b == y_true
     b = int(np.sum(ok_a & ~ok_b))
     c = int(np.sum(~ok_a & ok_b))
@@ -73,14 +71,14 @@ def mcnemar_test(y_true: np.ndarray, pred_a: np.ndarray, pred_b: np.ndarray) -> 
 
 
 def paired_ttest(acc_a: np.ndarray, acc_b: np.ndarray) -> dict[str, float]:
-    """Paired t-test trên accuracy ghép theo seed, kèm khoảng tin cậy 95% của chênh lệch."""
+    """Paired t-test on seed-paired accuracy, with a 95% CI of the difference."""
     from scipy import stats
 
     acc_a, acc_b = np.asarray(acc_a, float), np.asarray(acc_b, float)
     d = acc_a - acc_b
     k = len(d)
     if k < 2:
-        raise ValueError("cần ít nhất 2 cặp")
+        raise ValueError("at least 2 pairs are required")
     mean = float(d.mean())
     se = float(d.std(ddof=1) / np.sqrt(k))
     if se == 0:
@@ -99,7 +97,7 @@ def paired_ttest(acc_a: np.ndarray, acc_b: np.ndarray) -> dict[str, float]:
 
 
 def holm(pvalues: pd.Series) -> pd.Series:
-    """Hiệu chỉnh Holm–Bonferroni; giá trị trống giữ nguyên trống."""
+    """Holm-Bonferroni correction; missing values stay missing."""
     from statsmodels.stats.multitest import multipletests
 
     out = pd.Series(np.nan, index=pvalues.index)
@@ -119,10 +117,10 @@ def compare_to_reference(
     dataset: str,
     mcnemar_seed: int = 0,
 ) -> pd.DataFrame:
-    """So sánh mọi mô hình với ``reference`` ở từng n mà cả hai cùng có kết quả ok."""
+    """Compare every model with ``reference`` at each n where both have ok results."""
     ok = df[df["status"] == "ok"]
     if reference not in set(ok["model"]):
-        raise ValueError(f"Mô hình tham chiếu '{reference}' không có kết quả ok")
+        raise ValueError(f"Reference model '{reference}' has no ok results")
     y_true = None
     rows = []
     ref = ok[ok["model"] == reference]
@@ -156,12 +154,12 @@ def compare_to_reference(
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Kiểm định thống kê so với một mô hình tham chiếu.")
-    ap.add_argument("--root", default="results", help="thư mục kết quả (mặc định: results)")
-    ap.add_argument("--data", default="data", help="thư mục dữ liệu (mặc định: data)")
+    ap = argparse.ArgumentParser(description="Statistical tests against a reference model.")
+    ap.add_argument("--root", default="results", help="results directory (default: results)")
+    ap.add_argument("--data", default="data", help="data directory (default: data)")
     ap.add_argument("--protocol", default="scaling")
     ap.add_argument("--dataset", required=True)
-    ap.add_argument("--reference", default="rbf_svm", help="mô hình tham chiếu")
+    ap.add_argument("--reference", default="rbf_svm", help="reference model")
     ap.add_argument("--mcnemar-seed", type=int, default=0)
     ap.add_argument("--include-default", action="store_true")
     ap.add_argument("--allow-mixed-hosts", action="store_true")
@@ -176,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         allow_mixed_hosts=args.allow_mixed_hosts,
     )
     if df.empty:
-        log.error("Không có kết quả.")
+        log.error("No results.")
         return 1
     table = compare_to_reference(
         df,
@@ -193,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     table.to_csv(path, index=False)
     with pd.option_context("display.width", 200, "display.max_columns", 30):
         print(table.round(4).to_string(index=False))
-    log.info("Đã ghi %s", path)
+    log.info("Wrote %s", path)
     return 0
 
 

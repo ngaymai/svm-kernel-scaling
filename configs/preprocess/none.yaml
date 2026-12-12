@@ -1,3 +1,3 @@
-# Ablation E5: không chuẩn hóa.
+# Ablation E5: no scaling.
 name: none
 steps: []

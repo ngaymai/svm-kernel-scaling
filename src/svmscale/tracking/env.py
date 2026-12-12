@@ -1,11 +1,10 @@
-"""Ảnh chụp môi trường chạy: phần cứng, phiên bản thư viện, BLAS, git.
+"""Environment snapshot: hardware, library versions, BLAS, git.
 
-Mỗi lần chạy lưu một file ``<paths.results>/env/env_<hash>.json``; cột ``env_file`` của CSV trỏ
-tới file đó. Hash tính trên nội dung trừ thời điểm chụp, nên cùng máy, cùng môi trường thì dùng
-lại cùng một file thay vì sinh file mới mỗi lần.
+Each run saves ``<paths.results>/env/env_<hash>.json``; the CSV ``env_file`` column points to
+it. The hash excludes the capture time, so the same machine and environment reuse one file.
 
-Không ghi tên máy thật mặc định: tên máy lấy từ ``host_label`` trong ``configs/local/`` (repo
-được commit kèm kết quả, tên máy thật có thể chứa thông tin cá nhân).
+The real hostname is never recorded: the host name comes from ``host_label`` in
+``configs/local/`` (results are committed with the repo, and real hostnames can be personal).
 """
 
 from __future__ import annotations
@@ -93,7 +92,7 @@ def _blas() -> list[dict[str, Any]]:
 
 
 def git_info(repo: str | Path | None = None) -> dict[str, Any]:
-    """Commit hiện tại và repo có thay đổi chưa commit hay không."""
+    """Current commit and whether the repo has uncommitted changes."""
     commit = _run(["git", "rev-parse", "HEAD"], cwd=repo)
     if commit is None:
         return {"commit": None, "dirty": None}
@@ -120,7 +119,7 @@ def snapshot(host_label: str | None = None, repo: str | Path | None = None) -> d
 
 
 def save_snapshot(snap: dict[str, Any], out_dir: str | Path) -> Path:
-    """Lưu ảnh chụp, trả về đường dẫn. Cùng nội dung (trừ thời điểm) thì dùng lại file cũ."""
+    """Save the snapshot and return its path; identical content (except time) reuses the file."""
     content = {k: v for k, v in snap.items() if k != "captured_utc"}
     path = Path(out_dir) / f"env_{stable_hash(content, length=12)}.json"
     if not path.exists():

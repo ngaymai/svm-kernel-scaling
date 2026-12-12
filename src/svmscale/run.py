@@ -1,13 +1,13 @@
-"""Điểm vào duy nhất để chạy thí nghiệm.
+"""Single entry point for running experiments.
 
     python -m svmscale.run model=rbf_svm dataset=covtype protocol=quick
     python -m svmscale.run experiment=covtype_rbf_svm dry_run=true
     python -m svmscale.run -m "model.hparams.C=1,4,16" protocol=tuning
-    python -m svmscale.run model=logreg --cfg job        # chỉ in config đã ghép
+    python -m svmscale.run model=logreg --cfg job        # only print the composed config
 
-Một lần chạy = một cặp (dataset, mô hình): ghép config → kiểm tra → sinh job (n, seed), bỏ job
-đã có → chạy song song có timeout → mỗi job xong ghi ngay một dòng vào
-``<paths.results>/<protocol>/<dataset>/<model>.csv``. Luồng chi tiết: docs/architecture.md mục 3.
+One run = one (dataset, model) pair: compose config -> validate -> build (n, seed) jobs, skip
+finished ones -> run in parallel with a timeout -> append one row per finished job to
+``<paths.results>/<protocol>/<dataset>/<model>.csv``. Details: docs/architecture.md, section 3.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def _uses_gamma(steps: list[dict[str, Any]]) -> bool:
 
 
 def run(plain: dict[str, Any]) -> int:
-    """Chạy một config đã kiểm tra. Trả về mã thoát (0: mọi job ok hoặc đã có)."""
+    """Run a validated config. Returns the exit code (0: every job ok or already done)."""
     ds, model, proto = plain["dataset"], plain["model"], plain["protocol"]
     paths = plain["paths"]
     pre_steps, model_steps = plain["preprocess"]["steps"], model["steps"]
@@ -52,7 +52,7 @@ def run(plain: dict[str, Any]) -> int:
 
     n_values, dropped = resolve_n_grid(proto["n_grid"], pool_size)
     if dropped:
-        log.info("Bỏ n=%s vì lớn hơn pool (%d mẫu)", dropped, pool_size)
+        log.info("Dropping n=%s: larger than the pool (%d samples)", dropped, pool_size)
 
     c_hash = config_hash(plain)
     s_hash = source_hash(pre_steps, model_steps)
@@ -78,14 +78,14 @@ def run(plain: dict[str, Any]) -> int:
         print(describe(all_jobs, todo))
         return 0
     if not todo:
-        log.info("Mọi job đã có kết quả. Thêm rerun=true để chạy lại.")
+        log.info("Every job already has a result. Add rerun=true to run again.")
         return 0
 
     other_hosts = store.hosts() - {plain["host_label"]}
     if other_hosts:
         log.warning(
-            "%s đã có kết quả từ máy khác %s. Thời gian và bộ nhớ của các máy không so được với "
-            "nhau; mỗi thư mục kết quả chỉ nên có một máy.",
+            "%s already has results from other machines %s. Time and memory are not comparable "
+            "across machines; keep one machine per results directory.",
             store.path,
             sorted(other_hosts),
         )
@@ -94,7 +94,7 @@ def run(plain: dict[str, Any]) -> int:
     env_path = save_snapshot(snap, Path(paths["results"]) / "env")
     git = snap["git"]
     if git["dirty"]:
-        log.warning("Repo có thay đổi chưa commit: kết quả sẽ khó tái lập đúng commit này.")
+        log.warning("Repo has uncommitted changes: results cannot be tied to an exact commit.")
 
     gamma = ds["gamma"] if _uses_gamma(model_steps) else None
     common = {
@@ -158,7 +158,7 @@ def run(plain: dict[str, Any]) -> int:
         timeout_s=proto["timeout_s"],
         threads_per_job=plain["threads_per_job"],
     )
-    log.info("Xong: %s. Kết quả: %s", summary, store.path)
+    log.info("Done: %s. Results: %s", summary, store.path)
     return 1 if summary.counts.get("error") else 0
 
 

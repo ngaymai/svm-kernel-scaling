@@ -1,13 +1,13 @@
-"""Tải và chia dữ liệu theo ``configs/dataset/<name>.yaml``.
+"""Download and split data according to ``configs/dataset/<name>.yaml``.
 
-Dùng::
+Usage::
 
-    python -m svmscale.data.prepare                          # covtype và fashion_mnist
-    python -m svmscale.data.prepare --dataset toy            # một dataset
-    python -m svmscale.data.prepare --check                  # chỉ in thông tin split đã có
-    python -m svmscale.data.prepare --dataset covtype --verify  # tính lại hash để kiểm tra file
+    python -m svmscale.data.prepare                          # covtype and fashion_mnist
+    python -m svmscale.data.prepare --dataset toy            # one dataset
+    python -m svmscale.data.prepare --check                  # only print existing splits
+    python -m svmscale.data.prepare --dataset covtype --verify  # recompute hashes of the files
 
-Thông số chia lấy từ file config, không có giá trị nào ghi cứng trong code.
+Split parameters come from the config file; nothing is hard-coded.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ DEFAULT_DATASETS = ["covtype", "fashion_mnist"]
 def load_dataset_config(name: str, config_dir: str | Path) -> dict:
     path = Path(config_dir) / f"{name}.yaml"
     if not path.exists():
-        raise FileNotFoundError(f"Không thấy config dataset: {path}")
+        raise FileNotFoundError(f"Dataset config not found: {path}")
     return OmegaConf.to_container(OmegaConf.load(path), resolve=True)
 
 
@@ -42,18 +42,20 @@ def summary(name: str, root: str | Path) -> str:
         counts = meta["class_counts"][p]
         n = meta["sizes"][p]
         pct = " ".join(f"{100 * c / n:5.1f}" for c in counts)
-        lines.append(f"   {p:<5} n={n:>7}  % theo lớp: {pct}")
+        lines.append(f"   {p:<5} n={n:>7}  class %: {pct}")
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--dataset", nargs="+", default=DEFAULT_DATASETS, help="tên dataset")
-    ap.add_argument("--root", default="data", help="thư mục dữ liệu (mặc định: data)")
-    ap.add_argument("--config-dir", default="configs/dataset", help="thư mục config dataset")
-    ap.add_argument("--force", action="store_true", help="chia lại dù đã có split khác thông số")
-    ap.add_argument("--check", action="store_true", help="chỉ in thông tin split đã có")
-    ap.add_argument("--verify", action="store_true", help="tính lại hash và so với meta.json")
+    ap.add_argument("--dataset", nargs="+", default=DEFAULT_DATASETS, help="dataset name(s)")
+    ap.add_argument("--root", default="data", help="data directory (default: data)")
+    ap.add_argument("--config-dir", default="configs/dataset", help="dataset config directory")
+    ap.add_argument("--force", action="store_true", help="re-split even if parameters differ")
+    ap.add_argument("--check", action="store_true", help="only print existing splits")
+    ap.add_argument(
+        "--verify", action="store_true", help="recompute hashes, compare with meta.json"
+    )
     args = ap.parse_args(argv)
 
     setup_logging("INFO")
@@ -66,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.verify:
             good = verify_split(name, args.root)
             ok &= good
-            print(f"   verify: {'OK' if good else 'SAI: file không khớp meta.json'}")
+            print(f"   verify: {'OK' if good else 'FAILED: files do not match meta.json'}")
     return 0 if ok else 1
 
 

@@ -1,4 +1,4 @@
-# MLP (scikit-learn), baseline phi tuyến không dùng kernel.
+# MLP (scikit-learn): non-linear baseline without kernels.
 name: mlp
 params_status: default
 hparams:
@@ -16,5 +16,5 @@ steps:
     learning_rate_init: ${model.hparams.learning_rate_init}
     batch_size: 256
     max_iter: 200
-    early_stopping: true      # tách 10% train làm validation nội bộ, dừng khi không cải thiện
+    early_stopping: true      # holds out 10% of train internally, stops when it stops improving
     n_iter_no_change: 10

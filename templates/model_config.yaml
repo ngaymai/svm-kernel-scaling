@@ -1,15 +1,15 @@
-# Mẫu model config. Copy thành configs/model/<tên>.yaml. Hướng dẫn: integration_guide.md, kịch bản C.
-name: my_model                   # DUY NHẤT trong configs/model/; là tên file CSV và nhãn trên biểu đồ
-params_status: default           # để default; file experiment (kịch bản B) đổi thành tuned
-hparams:                         # các tham số sẽ tune; các bước bên dưới tham chiếu tới đây
+# Template model config. Copy to configs/model/<name>.yaml. Guide: docs/integration_guide.md, scenario C.
+name: my_model                   # UNIQUE in configs/model/; used as the CSV name and figure label
+params_status: default           # keep default; the experiment file (scenario B) sets tuned
+hparams:                         # parameters to tune; the steps below refer to them
   C: 1.0
   n_components: 1000
-search_space:                    # không gian tìm kiếm, để báo cáo tự lấy
+search_space:                    # search space, reported automatically
   C: "2^[-5:15:2]"
   n_components: [500, 1000, 2000, 4000]
-steps:                           # KHÔNG thêm StandardScaler ở đây (đã có trong preprocess)
+steps:                           # do NOT add StandardScaler here (it lives in preprocess)
   - _target_: svmscale.models.my_model.MyFeatureMap   # <package>.<file>.<Class>
-    gamma: ${dataset.gamma}      # γ chung của dataset, không tự đặt
+    gamma: ${dataset.gamma}      # the dataset's shared gamma; never set your own
     n_components: ${model.hparams.n_components}
   - _target_: sklearn.svm.LinearSVC
     C: ${model.hparams.C}

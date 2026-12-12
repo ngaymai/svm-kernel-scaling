@@ -1,54 +1,55 @@
-# Hướng dẫn tích hợp: thêm mô hình, chạy thí nghiệm, lấy kết quả
+# Integration guide: adding models, running experiments, getting results
 
-> Dành cho mọi thành viên. Mục tiêu: **đọc tài liệu này là tự làm được, không phải sửa runner và không phải hỏi người viết runner.**
-> Nếu bạn phải hỏi ai đó mới làm tiếp được, đó là lỗi của tài liệu: ghi câu hỏi vào mục 8 "Lỗi thường gặp" (hoặc mở Issue) để sửa.
+> For every team member. Goal: **you can do your part from this document alone, without editing
+> the runner or asking whoever wrote it.** If you had to ask someone to continue, the document is
+> at fault: add the question to section 8 "Common errors" (or open an Issue) so it gets fixed.
 >
-> Kiến trúc code: [`architecture.md`](architecture.md).
->
-> Trạng thái: **bản nháp thiết kế.** Code chưa viết; khi code xong (block B2), mọi lệnh ở đây sẽ được chạy thử nguyên văn và cập nhật.
+> Code architecture: [`architecture.md`](architecture.md).
 
-## 0. Đọc mục nào
+## 0. What to read
 
-| Bạn muốn | Đọc |
+| You want to | Read |
 |---|---|
-| Chạy thử lần đầu | 1, 2 |
-| Thêm hoặc tune một mô hình (Long) | 1, 3, 4 (kịch bản B, C), 6, 8 |
-| Train trên Colab GPU rồi đưa kết quả về (Long) | 4 (kịch bản D) |
-| Lấy bảng, hình, số liệu cho báo cáo; review code (Mạnh) | 1, 5, 6 |
-| Tra file nào làm gì | 7 |
+| Run something for the first time | 1, 2 |
+| Add or tune a model | 1, 3, 4 (scenarios B, C), 6, 8 |
+| Train on a Colab GPU and bring the results back | 4 (scenario D) |
+| Get tables, figures and numbers for the report; review code | 1, 5, 6 |
+| Find which file does what | 7 |
 
 ---
 
-## 1. Bức tranh trong 1 phút
+## 1. The picture in one minute
 
 ```
 configs/dataset/<ds>.yaml        configs/preprocess/<p>.yaml       configs/model/<m>.yaml
-   (split cố định, γ chung)         (vd: StandardScaler)              (các bước của mô hình)
+  (fixed split, shared gamma)       (e.g. StandardScaler)             (the model's steps)
             │                               │                                 │
             ▼                               └──────────────┬──────────────────┘
-  lấy tập con n mẫu (seed) ──────────────►  Pipeline = preprocess.steps + model.steps
+  subset of n samples (seed) ─────────────►  Pipeline = preprocess.steps + model.steps
                                                            │
-                       configs/protocol/<p>.yaml ──► lưới n, seed, timeout, số worker
+                       configs/protocol/<p>.yaml ──► n grid, seeds, timeout
                                                            │
-                                     fit trong subprocess riêng (đo thời gian, bộ nhớ, có timeout)
+                                     fit in its own subprocess (time, memory, timeout)
                                                            │
-                                       dự đoán trên test ──► 1 dòng CSV ──► plots / stats / report
+                                       predict on test ──► 1 CSV row ──► plots / stats
 ```
 
-Ba điều cần nhớ:
-1. **Một lệnh cho mọi việc:** `python -m svmscale.run <các lựa chọn>`.
-2. **Runner tự ghép bước tiền xử lý trước mô hình.** Đừng thêm `StandardScaler` vào mô hình của bạn.
-3. **Mọi mô hình kernel dùng chung một γ** lấy từ `configs/dataset/<ds>.yaml` (viết `${dataset.gamma}`).
+Three things to remember:
+1. **One command for everything:** `python -m svmscale.run <choices>`.
+2. **The runner puts the preprocessing steps in front of your model.** Do not add a
+   `StandardScaler` to your model.
+3. **Every kernel model shares one gamma** taken from `configs/dataset/<ds>.yaml`
+   (write `${dataset.gamma}`).
 
 ---
 
-## 2. Cài đặt lần đầu (khoảng 10 phút)
+## 2. First-time setup (about 10 minutes)
 
 ```powershell
-git clone <url-repo-của-nhóm>
+git clone https://github.com/ngaymai/svm-kernel-scaling.git
 ```
 ```powershell
-cd <thư-mục-repo>; python -m venv .venv; .venv\Scripts\Activate.ps1
+cd svm-kernel-scaling; python -m venv .venv; .venv\Scripts\Activate.ps1
 ```
 ```powershell
 pip install -r requirements.txt; pip install -e .[dev]
@@ -59,7 +60,8 @@ pre-commit install
 ```powershell
 Copy-Item configs/local/example.yaml configs/local/default.yaml
 ```
-Sửa `configs/local/default.yaml`: tên máy (`host_label`) và số job song song (`n_workers`) hợp với máy của bạn. File này không commit.
+Edit `configs/local/default.yaml`: machine name (`host_label`) and number of parallel jobs
+(`n_workers`) that suit your machine. This file is not committed.
 ```powershell
 python -m svmscale.data.prepare
 ```
@@ -67,94 +69,105 @@ python -m svmscale.data.prepare
 python -m svmscale.run model=logreg dataset=covtype protocol=quick
 ```
 
-Lệnh cuối chạy trong khoảng một phút và in ra tóm tắt. Thấy dòng `ok` là môi trường đã đúng.
-Trên Linux hoặc Colab, thay dòng kích hoạt venv bằng `source .venv/bin/activate` (Colab không cần venv).
+The last command takes about a minute and prints a summary. Rows marked `ok` mean the
+environment works. On Linux or Colab, activate the venv with `source .venv/bin/activate`
+(Colab needs no venv).
 
 ---
 
-## 3. Hydra trong 5 phút: chỉ cần 4 thứ
+## 3. Hydra in 5 minutes: four things
 
-Repo dùng [Hydra](https://hydra.cc) để quản lý config. Bạn chỉ cần biết:
+The repo uses [Hydra](https://hydra.cc) for configuration. You only need:
 
-| # | Muốn | Cú pháp | Ví dụ |
+| # | To | Syntax | Example |
 |---|---|---|---|
-| 1 | Chọn một file trong nhóm config | `<nhóm>=<tên file>` | `model=rff_svm dataset=fashion_mnist protocol=quick` |
-| 2 | Đổi một giá trị | `<đường.dẫn>=<giá trị>` | `model.hparams.C=8` |
-| 3 | Chạy nhiều tổ hợp | thêm `-m`, các giá trị cách nhau bằng dấu phẩy | `-m "model.hparams.C=1,4,16"` |
-| 4 | Dùng tổ hợp đã gom sẵn | `experiment=<tên>` | `experiment=covtype_rbf_svm` |
+| 1 | Pick a file from a config group | `<group>=<file name>` | `model=rff_svm dataset=fashion_mnist protocol=quick` |
+| 2 | Change one value | `<dotted.path>=<value>` | `model.hparams.C=8` |
+| 3 | Run several combinations | add `-m`, values separated by commas | `-m "model.hparams.C=1,4,16"` |
+| 4 | Use a saved combination | `experiment=<name>` | `experiment=covtype_rbf_svm` |
 
-**Quy tắc gõ trên PowerShell:** giá trị có dấu phẩy, ngoặc vuông, ngoặc tròn hoặc `$` thì **bọc cả cụm trong ngoặc kép**:
+**PowerShell quoting:** values containing commas, brackets, parentheses or `$` must have the
+**whole `key=value` in double quotes**:
 ```powershell
 python -m svmscale.run -m "experiment=glob(covtype_*)" "protocol.seeds=[0,1,2]"
 ```
 
-**Xem trước sẽ chạy những job nào** (n, seed, đã chạy hay chưa), không chạy gì:
+**Preview the jobs** (n, seed, already done or not) without running anything:
 ```powershell
 python -m svmscale.run experiment=covtype_rbf_svm dry_run=true
 ```
 
-**Xem config cuối cùng mà không chạy gì** (rất hữu ích khi không chắc giá trị nào đang được dùng):
+**Print the final config** without running anything (useful when unsure which value is used):
 ```powershell
 python -m svmscale.run experiment=covtype_rbf_svm --cfg job
 ```
 
 ---
 
-## 4. Kịch bản cho người thêm mô hình
+## 4. Scenarios for adding models
 
-### Kịch bản A: chạy một mô hình có sẵn, chưa tune
+### Scenario A: run an existing model, untuned
 
-Không tạo file nào.
+No new files.
 ```powershell
 python -m svmscale.run model=nystroem_svm dataset=covtype
 ```
-Kết quả có `params_status=default` nên **không lên biểu đồ báo cáo** (xem 5.3).
+The rows have `params_status=default`, so they **do not appear in report figures** (see 5.3).
 
-### Kịch bản B: đã tune xong, muốn ghi tham số chính thức
+### Scenario B: tuning is done, record the official parameters
 
-1. Copy `templates/experiment.yaml` (dòng đầu `# @package _global_` giữ nguyên) thành `configs/experiment/<dataset>_<model>.yaml`, ví dụ `covtype_rff_svm.yaml`.
-2. Sửa theo mẫu:
+1. Copy `templates/experiment.yaml` to `configs/experiment/<dataset>_<model>.yaml`, e.g.
+   `covtype_rff_svm.yaml`, keeping the first line `# @package _global_`.
+2. Edit it:
    ```yaml
    # @package _global_
-   # configs/experiment/covtype_rff_svm.yaml  (dòng @package phải là dòng ĐẦU TIÊN, Hydra cần nó)
+   # configs/experiment/covtype_rff_svm.yaml  (the @package line must be the FIRST line)
    defaults:
      - override /dataset: covtype       # dataset
-     - override /model: rff_svm         # tên file trong configs/model/
+     - override /model: rff_svm         # file name in configs/model/
    model:
-     params_status: tuned               # BẮT BUỘC đổi thành tuned, nếu không sẽ bị ẩn khỏi biểu đồ
-     hparams:                           # chỉ ghi những tham số đã tune; tên phải có trong hparams của model config
+     params_status: tuned               # REQUIRED, otherwise hidden from figures
+     hparams:                           # only the tuned values; names must exist in the model's hparams
        C: 8.0
        n_components: 2000
    ```
-3. Chạy thử nhanh rồi chạy thật:
+3. Quick check, then the real run:
    ```powershell
    python -m svmscale.run experiment=covtype_rff_svm protocol=quick
    ```
    ```powershell
    python -m svmscale.run experiment=covtype_rff_svm
    ```
-4. Mở PR (mục 6).
+4. Open a PR (section 6).
 
-Quy tắc tune (playbook §4): tune trên tập val, n_tune = 10k, cùng ngân sách số cấu hình với các mô hình khác; ghi không gian tìm kiếm vào khóa `search_space` của model config để báo cáo tự lấy.
+Tuning rules: tune on the validation set at n_tune = 10k, with the same number of
+configurations as the other models; write the search space under `search_space` in the model
+config so it can be reported.
 
-**Cách tune** (quét lưới trên tập val bằng `protocol=tuning`, rồi xem bảng chọn):
+**How to tune** (grid sweep on val with `protocol=tuning`, then read the selection):
 ```powershell
 python -m svmscale.run -m model=rff_svm dataset=covtype protocol=tuning "model.hparams.C=0.5,2,8,32" "model.hparams.n_components=1000,2000,4000"
 ```
 ```powershell
 python -m svmscale.analysis.tuning --dataset covtype
 ```
-Lệnh thứ hai in cấu hình tốt nhất của mỗi mô hình (accuracy trên val; bằng nhau thì lấy cấu hình fit nhanh hơn), ghi `tables/tuning/<ds>/best.csv` và heatmap vào `figures/tuning/<ds>/`. Nếu cảnh báo **điểm tốt nhất nằm ở mép lưới**, mở rộng lưới theo hướng đó rồi quét thêm (job đã chạy được bỏ qua). γ dùng chung của dataset do người phụ trách thí nghiệm scaling chốt; không tự quét `dataset.gamma` cho riêng một mô hình.
+The second command prints each model's best configuration (val accuracy; ties go to the faster
+fit; timeouts and non-converged fits are excluded), writes `tables/tuning/<ds>/best.csv` and
+heatmaps to `figures/tuning/<ds>/`. If it warns that **the best point is on the edge of the
+grid**, extend the grid in that direction and sweep again (finished jobs are skipped). The
+dataset's shared gamma is fixed by the scaling experiments; do not sweep `dataset.gamma` for a
+single model.
 
-### Kịch bản C: mô hình tự cài đặt
+### Scenario C: a custom model
 
-**Bước 1. Viết class** trong `src/svmscale/models/<tên>.py`. Copy từ `templates/model_class.py`:
+**Step 1. Write the class** in `src/svmscale/models/<name>.py`, starting from
+`templates/model_class.py`:
 
 ```python
 # src/svmscale/models/random_features.py
-"""Random Fourier Features (Rahimi & Recht, 2007) cho kernel RBF.
+"""Random Fourier Features (Rahimi & Recht, 2007) for the RBF kernel.
 
-Công thức: z(x) = sqrt(2/D) * cos(W^T x + b), W ~ N(0, 2γ I), b ~ U[0, 2π].
+Formula: z(x) = sqrt(2/D) * cos(W^T x + b), W ~ N(0, 2*gamma*I), b ~ U[0, 2*pi].
 """
 
 import numpy as np
@@ -162,15 +175,15 @@ from sklearn.base import BaseEstimator, TransformerMixin
 
 
 class RandomFourierFeatures(BaseEstimator, TransformerMixin):
-    # (1) Mọi tham số khai ở __init__, có giá trị mặc định, và CHỈ gán nguyên tên, không xử lý gì thêm.
-    # (2) Có ngẫu nhiên thì phải có tham số tên đúng là `random_state`; runner tự gán theo seed.
+    # (1) Declare every parameter in __init__ with a default, and ONLY store it under the same name.
+    # (2) Randomness needs a parameter named exactly `random_state`; the runner sets it from the seed.
     def __init__(self, gamma=1.0, n_components=1000, random_state=None):
         self.gamma = gamma
         self.n_components = n_components
         self.random_state = random_state
 
-    # (3) Bước giữa pipeline: fit(X, y) trả về self, và transform(X).
-    #     Bước cuối pipeline: fit(X, y) trả về self, và predict(X).
+    # (3) Middle pipeline step: fit(X, y) returns self, plus transform(X).
+    #     Last pipeline step: fit(X, y) returns self, plus predict(X).
     def fit(self, X, y=None):
         rng = np.random.default_rng(self.random_state)
         d = X.shape[1]
@@ -184,40 +197,42 @@ class RandomFourierFeatures(BaseEstimator, TransformerMixin):
         return np.sqrt(2.0 / self.n_components) * np.cos(X @ self.W_ + self.b_)
 ```
 
-Hợp đồng của class (runner kiểm tra trước khi chạy và báo lỗi nếu sai):
+The class contract (checked by the runner before any job starts):
 
-| Bắt buộc | Vì sao |
+| Required | Why |
 |---|---|
-| Kế thừa `BaseEstimator` (và `TransformerMixin` nếu là bước biến đổi, `ClassifierMixin` nếu là bước cuối) | Runner đọc danh sách tham số để kiểm tra config và gán `random_state` |
-| Tham số khai trong `__init__`, gán nguyên tên | Quy ước của scikit-learn; sai thì `clone` và kiểm tra tham số hỏng |
-| Tham số ngẫu nhiên tên là `random_state` | Đặt tên khác (vd `seed`) thì runner không gán, mọi seed cho cùng kết quả. Runner sẽ cảnh báo |
-| Không tự scale dữ liệu bên trong | Runner đã ghép bước tiền xử lý ở trước |
-| Thuộc tính học được có hậu tố `_` (`W_`, `b_`) | Quy ước sklearn, giúp phân biệt tham số với trạng thái đã học |
+| Inherit `BaseEstimator` (plus `TransformerMixin` for a transform step, `ClassifierMixin` for the last step) | The runner reads the parameter list to validate the config and set `random_state` |
+| Parameters declared in `__init__` and stored under the same name | scikit-learn convention; otherwise `clone` and parameter checks break |
+| The random parameter is called `random_state` | Any other name (e.g. `seed`) is not set by the runner, so every seed gives the same result. The runner warns |
+| No scaling inside the class | The runner already adds the preprocessing steps |
+| Learned attributes end with `_` (`W_`, `b_`) | sklearn convention separating parameters from fitted state |
 
-Mô hình viết bằng PyTorch cũng theo đúng hợp đồng này: bọc vòng lặp train trong `fit`, dự đoán trong `predict`.
+PyTorch models follow the same contract: wrap the training loop in `fit` and inference in
+`predict`.
 
-**Bước 2. Viết model config** `configs/model/<tên>.yaml`. Copy từ `templates/model_config.yaml`:
+**Step 2. Write the model config** `configs/model/<name>.yaml`, starting from
+`templates/model_config.yaml`:
 
 ```yaml
 # configs/model/rff_custom.yaml
-name: rff_custom                 # DUY NHẤT trong configs/model/; là tên file CSV và nhãn trên biểu đồ
-params_status: default           # để default; file experiment (kịch bản B) đổi thành tuned
-hparams:                         # các tham số sẽ tune; các bước bên dưới tham chiếu tới đây
+name: rff_custom                 # UNIQUE in configs/model/; CSV file name and figure label
+params_status: default           # leave default; the experiment file (scenario B) sets tuned
+hparams:                         # parameters to tune; the steps below refer to them
   C: 1.0
   n_components: 1000
-search_space:                    # không gian tìm kiếm, để báo cáo tự lấy
+search_space:                    # search space, reported in the write-up
   C: "2^[-5:15:2]"
   n_components: [500, 1000, 2000, 4000]
-steps:                           # KHÔNG thêm StandardScaler ở đây
-  - _target_: svmscale.models.random_features.RandomFourierFeatures   # <thư mục>.<file>.<Class>
-    gamma: ${dataset.gamma}      # γ chung của dataset, không tự đặt
+steps:                           # do NOT add StandardScaler here
+  - _target_: svmscale.models.random_features.RandomFourierFeatures   # <package>.<file>.<Class>
+    gamma: ${dataset.gamma}      # the dataset's shared gamma, never set by hand
     n_components: ${model.hparams.n_components}
   - _target_: sklearn.svm.LinearSVC
     C: ${model.hparams.C}
     dual: auto
 ```
 
-**Bước 3. Kiểm tra rồi chạy:**
+**Step 3. Check, then run:**
 ```powershell
 python -m svmscale.run model=rff_custom dataset=covtype --cfg job
 ```
@@ -228,49 +243,61 @@ pytest tests/unit/test_configs.py
 python -m svmscale.run model=rff_custom dataset=covtype protocol=quick
 ```
 
-**Bước 4.** Tune xong thì làm tiếp kịch bản B với `override /model: rff_custom`. Mở PR.
+**Step 4.** Once tuned, follow scenario B with `override /model: rff_custom`. Open a PR.
 
-**Sửa code class rồi chạy lại:** runner tự nhận ra file trong `src/svmscale/models/` đã đổi và chạy lại. Muốn ép chạy lại vì lý do khác: thêm `rerun=true`.
+**Editing the class and rerunning:** the runner notices that a file in `src/svmscale/models/`
+changed and reruns the affected jobs. To force a rerun for any other reason, add `rerun=true`.
 
-**Lưu ý bộ nhớ:** biến đổi đặc trưng tạo ma trận n × D. Ở n = 500k, D = 4000, float32 là khoảng 8 GB mỗi job. Trả về `float32` và xem playbook §5.4 trước khi chạy D lớn.
+**Memory:** a feature map builds an n x D matrix. At n = 500k, D = 4000 in float32 that is about
+8 GB per job. Return `float32` and lower `n_workers` before running a large D.
 
-### Kịch bản D: train trên máy khác (Colab GPU), đánh giá trên máy chính
+### Scenario D: train elsewhere (Colab GPU), evaluate on the main machine
 
-> **Chưa có (giai đoạn 2):** `protocol=export` và `protocol=evaluate` chưa được dựng; mục này là thiết kế. Báo người phụ trách runner khi cần.
+> **Not implemented yet:** `protocol=export` and `protocol=evaluate` are a design only. Ask the
+> runner maintainer when you need them.
 
-Dùng khi mô hình quá nặng cho CPU của máy chính. Bạn **không viết code train riêng**: chạy đúng runner của repo với `protocol=export`.
+For models too heavy for the main machine's CPU. You **do not write separate training code**:
+run the repo's runner with `protocol=export`.
 
-**Trên Colab:**
+**On Colab:**
 ```python
-!git clone <url-repo-của-nhóm> repo
+!git clone https://github.com/ngaymai/svm-kernel-scaling.git repo
 %cd repo
 !pip install -q -r requirements.txt && pip install -q -e .
 !python -m svmscale.data.prepare --dataset fashion_mnist
 !python -m svmscale.run experiment=fmnist_mlp_torch protocol=export
 ```
-Runner train với đúng split, đúng tiền xử lý và tham số như mọi nơi khác, rồi ghi:
-- `checkpoints/fashion_mnist/mlp_torch/seed0.joblib` … (mô hình, **không commit**)
-- `checkpoints_meta/fashion_mnist/mlp_torch/seed0.json` … (metadata: sha256 của file mô hình, `split_sha256`, n, seed, tham số, thời gian train, GPU/CPU, phiên bản thư viện, commit; **có commit**)
+The runner trains on the same split, preprocessing and parameters as everywhere else, and writes:
+- `checkpoints/fashion_mnist/mlp_torch/seed0.joblib` ... (the model, **not committed**)
+- `checkpoints_meta/fashion_mnist/mlp_torch/seed0.json` ... (metadata: sha256 of the model file,
+  `split_sha256`, n, seed, parameters, training time, GPU/CPU, library versions, commit;
+  **committed**)
 
-**Đưa về:**
-1. Upload các file `.joblib` lên GitHub Release của repo (hoặc Drive chung), rồi điền link vào trường `url` trong từng file `.json`.
-2. Commit các file `.json` qua PR.
+**Bringing them back:**
+1. Upload the `.joblib` files to a GitHub Release (or a shared drive) and put the link in the
+   `url` field of each `.json`.
+2. Commit the `.json` files through a PR.
 
-**Trên máy chính:** tải các file `.joblib` vào đúng `checkpoints/<dataset>/<model>/`, rồi chạy cùng experiment với `protocol=evaluate`:
+**On the main machine:** download the `.joblib` files into `checkpoints/<dataset>/<model>/`,
+then run the same experiment with `protocol=evaluate`:
 ```powershell
 python -m svmscale.run experiment=fmnist_mlp_torch protocol=evaluate
 ```
-Runner tự tìm metadata, kiểm tra sha256 của file và `split_sha256` của dữ liệu (chặn trường hợp train trên split khác, tức rò rỉ test), rồi chỉ dự đoán. Thiếu file thì runner báo tên file cần tải và `url` của nó.
+The runner finds the metadata, checks the file's sha256 and the data's `split_sha256` (blocking
+models trained on another split, i.e. test leakage), then only predicts. Missing files are
+reported with their name and `url`.
 
-Kết quả ghi `status=pretrained`: có trong bảng accuracy và kiểm định thống kê, **không lên biểu đồ thời gian huấn luyện và bộ nhớ** vì đo trên phần cứng khác. Thời gian train trên Colab nằm ở cột `t_fit_reported_s`.
+Rows get `status=pretrained`: they appear in accuracy tables and statistical tests, **not in
+training-time or memory figures**, because they were measured on other hardware. Colab training
+time goes to `t_fit_reported_s`.
 
-Chỉ nạp checkpoint do thành viên nhóm tạo: `joblib.load` có thể chạy code tùy ý trong file.
+Only load checkpoints created by team members: `joblib.load` can run arbitrary code.
 
 ---
 
-## 5. Dành cho người viết báo cáo và review
+## 5. For report writers and reviewers
 
-### 5.1 Lấy bảng và hình
+### 5.1 Tables and figures
 
 ```powershell
 python -m svmscale.analysis.plots --dataset covtype
@@ -278,97 +305,106 @@ python -m svmscale.analysis.plots --dataset covtype
 ```powershell
 python -m svmscale.analysis.stats --dataset covtype --reference rbf_svm
 ```
-`report.py` (sinh bảng Markdown/LaTeX bên dưới) thuộc giai đoạn 2, chưa có.
-- `report/tables/hyperparams.md|.tex`: tham số đã chốt và không gian tìm kiếm của mọi mô hình (đọc từ `configs/`).
-- `report/tables/results_<dataset>.md|.tex`: accuracy, macro-F1, thời gian, bộ nhớ, mean ± std theo seed.
-- `report/tables/stats_<dataset>.md`: McNemar, paired t-test có hiệu chỉnh Holm, khoảng tin cậy 95%.
-- `results/figures/<protocol>/<dataset>/`: F1–F7 (playbook §9), `.pdf` để chèn báo cáo, `.png` để xem nhanh, kèm `summary.csv` (số liệu của mọi hình).
-- `results/tables/<protocol>/<dataset>/compare_<ref>.csv`: kiểm định so với mô hình tham chiếu.
+- `results/figures/<protocol>/<dataset>/`: F1-F4 and F7, `.pdf` for the report, `.png` for a
+  quick look, plus `summary.csv` (the numbers behind every figure).
+- `results/tables/<protocol>/<dataset>/compare_<ref>.csv`: tests against the reference model.
+- `results/tables/tuning/<dataset>/best.csv`, `results/figures/tuning/<dataset>/`: tuning results.
+- [`report/`](../report/): write-ups of finished experiments (e.g. tuned hyperparameters).
 
-Hai lệnh này không chạy mô hình nào; chạy trong vài giây.
+Neither command runs a model; both finish in seconds. Markdown/LaTeX table generation
+(`analysis/report.py`) is planned, not implemented.
 
-### 5.2 Số liệu nào là chính thức
+### 5.2 Which numbers are official
 
-- `results/` = số liệu **chính thức**, có commit. Báo cáo chỉ dùng thư mục này. Chỉ máy được giao chạy chính thức mới ghi vào đây, bằng cách đặt `paths.results` trong `configs/local/default.yaml`.
-- `results_local/` = **mặc định** cho mọi lần chạy khác (chạy thử, máy chưa cấu hình), không commit, không vào báo cáo.
-- Mỗi thư mục `results/<protocol>/<dataset>/` chỉ được có số liệu từ một máy; `plots` và `report` báo lỗi nếu lẫn nhiều máy.
-- Dòng `status=pretrained` = mô hình train ở máy khác (kịch bản D), chỉ dùng cho accuracy.
+- `results/` = **official** numbers, committed. The report uses only this directory. Only the
+  machine assigned to official runs writes here, by setting `paths.results` in
+  `configs/local/default.yaml`.
+- `results_local/` = the **default** for every other run (trials, unconfigured machines); not
+  committed, never in the report.
+- Each `results/<protocol>/<dataset>/` holds numbers from one machine only; `plots` raises if
+  several machines are mixed.
+- `status=pretrained` rows = models trained elsewhere (scenario D), accuracy only.
 
-### 5.3 Vì sao một mô hình không xuất hiện trên biểu đồ
+### 5.3 Why a model is missing from a figure
 
-`report` và `plots` in ra danh sách bị ẩn kèm lý do: còn `params_status: default` (chưa có file experiment), hoặc có hơn một cấu hình `tuned` cùng tên.
+`plots` logs what it hides and why: `params_status: default` (no experiment file yet), or more
+than one configuration of the same model (only the latest `config_hash` is kept). Add
+`--include-default` to show untuned models as dashed lines.
 
-### 5.4 Từ điển cột CSV (các cột hay dùng)
+### 5.4 CSV columns (the common ones)
 
-| Cột | Nghĩa |
+| Column | Meaning |
 |---|---|
-| `model`, `dataset`, `protocol` | Mô hình, dữ liệu, loại thí nghiệm |
-| `n_train`, `seed` | Số mẫu train và seed của lần chạy |
-| `status` | `ok`, `timeout` (vượt giới hạn thời gian), `skipped` (bỏ qua vì n nhỏ hơn đã timeout), `skipped_oom_budget` (dự đoán vượt RAM), `error`, `pretrained` |
-| `acc`, `macro_f1`, `balanced_acc` | Đo trên tập test cố định |
-| `t_fit_s`, `t_pred_s` | Thời gian huấn luyện và dự đoán (giây), đo trên máy chính |
-| `peak_mem_mb`, `baseline_mem_mb` | Bộ nhớ đỉnh của tiến trình và bộ nhớ sau khi nạp dữ liệu; phần của mô hình là hiệu hai cột |
-| `n_sv` | Số support vector (chỉ SVC) |
-| `params_status` | `tuned` hoặc `default` |
-| `config_hash`, `src_hash`, `git_commit`, `host` | Truy vết: cấu hình nào, code nào, commit nào, máy nào |
-| `n_workers` | Số job chạy song song lúc đo (ảnh hưởng thời gian; nêu trong Limitations) |
+| `model`, `dataset`, `protocol` | Model, data, kind of experiment |
+| `n_train`, `seed` | Training-set size and seed of the run |
+| `status` | `ok`, `timeout` (time limit exceeded), `skipped` (a smaller n already timed out), `skipped_oom_budget`, `error`, `pretrained` |
+| `acc`, `macro_f1`, `balanced_acc` | Measured on the fixed test set (val set under `protocol=tuning`) |
+| `t_fit_s`, `t_pred_s` | Training and prediction time in seconds |
+| `peak_mem_mb`, `baseline_mem_mb` | Peak process memory and memory after loading data; the model's share is the difference |
+| `n_sv` | Number of support vectors (SVC only) |
+| `converged` | `false` when the solver hit its iteration limit |
+| `params_status` | `tuned` or `default` |
+| `config_hash`, `src_hash`, `git_commit`, `host` | Traceability: which config, code, commit and machine |
+| `n_workers` | Parallel jobs during measurement (affects timing; mention in Limitations) |
 
-### 5.5 Review một PR
+### 5.5 Reviewing a PR
 
-- [ ] CI xanh
-- [ ] File experiment mới có `params_status: tuned` và tham số khớp với kết quả tune trên **val**
-- [ ] Mô hình kernel dùng `${dataset.gamma}`, không tự đặt γ
-- [ ] Class mới không tự scale dữ liệu, có `random_state` nếu có ngẫu nhiên
-- [ ] Công thức trong code khớp với paper (docstring đầu file ghi công thức và nguồn)
-- [ ] Không commit dữ liệu, checkpoint `.joblib`, hay `results_local/`
-
----
-
-## 6. Quy trình đóng góp
-
-1. Tạo branch từ `main`: `git switch -c feat/rff-custom`.
-2. Commit nhỏ, message dạng `feat: ...`, `fix: ...`, `exp: ...`, `docs: ...`.
-3. Trước khi push: `ruff check .` và `pytest`.
-4. Push và mở PR vào `main`, ghi `Closes #<số issue>`. Chờ CI xanh và một người review.
-5. Merge bằng **Rebase and merge** hoặc **Create a merge commit**, không dùng Squash (giữ lịch sử commit của từng người).
-
-CI tự kiểm tra mọi file trong `configs/model/` và `configs/experiment/` có dựng được mô hình không, rồi fit thử mọi mô hình trên dữ liệu giả. CI đỏ thì đọc log, sửa, push lại.
+- [ ] CI is green
+- [ ] A new experiment file has `params_status: tuned` and values matching tuning on **val**
+- [ ] Kernel models use `${dataset.gamma}`, never their own gamma
+- [ ] A new class does not scale data and has `random_state` if it is random
+- [ ] The formula in the code matches the paper (module docstring states formula and source)
+- [ ] No data, `.joblib` checkpoints or `results_local/` committed
 
 ---
 
-## 7. Bản đồ code
+## 6. Contribution workflow
 
-Chi tiết từng tầng và interface: [`architecture.md`](architecture.md).
+1. Branch from `main`: `git switch -c feat/rff-custom`.
+2. Small commits in English: `feat: ...`, `fix: ...`, `exp: ...`, `docs: ...`.
+3. Before pushing: `ruff check .` and `pytest`.
+4. Push and open a PR into `main` with `Closes #<issue>`. Wait for green CI and one review.
+5. Merge with **Rebase and merge** or **Create a merge commit**, not Squash (keeps each
+   person's commits).
 
-| File | Làm gì | Ai sửa |
+CI checks that every file in `configs/model/` and `configs/experiment/` builds a model and fits
+it on toy data. If CI is red, read the log, fix, push again.
+
+---
+
+## 7. Code map
+
+Layers and interfaces in detail: [`architecture.md`](architecture.md).
+
+| File | Does | Edited by |
 |---|---|---|
-| `src/svmscale/run.py` | Điểm vào; gọi các tầng bên dưới | Người phụ trách runner |
-| `src/svmscale/data/` | Tải, chia, lấy tập con dữ liệu | Người phụ trách runner |
-| `src/svmscale/models/builder.py` | Dựng Pipeline từ config, kiểm tra trước khi chạy | Người phụ trách runner |
-| `src/svmscale/experiment/` | Sinh job, chạy song song có timeout, đo thời gian và bộ nhớ | Người phụ trách runner |
-| `src/svmscale/tracking/` | Ghi CSV, ảnh chụp môi trường, checkpoint | Người phụ trách runner |
-| `src/svmscale/analysis/` | Hình, kiểm định, bảng cho báo cáo | Người phụ trách runner; người viết báo cáo góp ý |
-| `src/svmscale/models/<tên>.py` | Mô hình tự cài đặt | Người cài mô hình đó |
-| `configs/model/*.yaml`, `configs/experiment/*.yaml` | Mô hình và tham số đã tune | Người phụ trách mô hình đó |
-| `configs/dataset/`, `preprocess/`, `protocol/` | Dữ liệu, tiền xử lý, giao thức đo | Người phụ trách runner (thay đổi cần cả nhóm đồng ý) |
-| `templates/` | File mẫu để copy | Người phụ trách runner |
+| `src/svmscale/run.py` | Entry point; calls the layers below | Runner maintainer |
+| `src/svmscale/data/` | Download, split, subsample | Runner maintainer |
+| `src/svmscale/models/builder.py` | Builds the Pipeline from config, validates before running | Runner maintainer |
+| `src/svmscale/experiment/` | Jobs, parallel execution with timeouts, time and memory measurement | Runner maintainer |
+| `src/svmscale/tracking/` | CSV results, environment snapshots | Runner maintainer |
+| `src/svmscale/analysis/` | Figures, tests, tuning selection | Runner maintainer; report writer reviews |
+| `src/svmscale/models/<name>.py` | Custom models | Whoever implements that model |
+| `configs/model/*.yaml`, `configs/experiment/*.yaml` | Models and tuned parameters | Whoever owns that model |
+| `configs/dataset/`, `preprocess/`, `protocol/` | Data, preprocessing, measurement protocol | Runner maintainer (changes need team agreement) |
+| `templates/` | Files to copy | Runner maintainer |
 
-Muốn thay đổi một file không thuộc phần mình: mở Issue mô tả nhu cầu thay vì sửa trực tiếp.
+To change a file outside your part, open an Issue describing the need instead of editing it.
 
 ---
 
-## 8. Lỗi thường gặp
+## 8. Common errors
 
-| Thông báo hoặc hiện tượng | Nguyên nhân | Cách sửa |
+| Message or symptom | Cause | Fix |
 |---|---|---|
-| `Could not override 'model'. No match in the defaults list` | Gõ sai tên file trong `configs/model/` | Kiểm tra tên file, không gõ đuôi `.yaml` |
-| `bước k (...): không có tham số 'x'. Tham số hợp lệ: ...` | Tên tham số trong config khác tên trong `__init__` | Sửa tên trong config hoặc trong class |
-| `Error locating target 'svmscale.models....'` | Sai đường dẫn class, hoặc file thiếu, hoặc lỗi import trong file | Chạy `python -c "import svmscale.models.<file>"` để thấy lỗi gốc |
-| `InterpolationKeyError ... dataset.gamma` | Chạy mà không chọn dataset có `gamma` | Thêm `dataset=<tên>` hoặc dùng `experiment=` |
-| Chạy xong ngay, toàn bộ báo `skipped (done)` | Các job này đã có kết quả với đúng cấu hình và code này | Đúng như thiết kế. Muốn chạy lại: `rerun=true` |
-| Mọi seed cho kết quả y hệt | Class không có tham số `random_state` | Đổi tên tham số ngẫu nhiên thành `random_state` |
-| Mô hình không có trên biểu đồ | `params_status` còn `default`, hoặc hai cấu hình `tuned` trùng tên | Xem danh sách in ra khi chạy `svmscale.analysis.report` (mục 5.3) |
-| Kết quả không thấy trong `results/` | Máy này chưa có `configs/local/default.yaml` trỏ `paths.results` vào `results/`, nên kết quả vào `results_local/` | Xem `results_local/`; số liệu chính thức chạy ở máy chính |
-| PowerShell báo lỗi cú pháp hoặc Hydra nhận sai giá trị | Thiếu ngoặc kép quanh giá trị có `,` `[` `(` `$` | Bọc cả cụm `key=value` trong ngoặc kép |
-| `split_sha256 không khớp` khi evaluate | Checkpoint được train trên split khác | Export lại bằng `protocol=export` trên phiên bản repo hiện tại |
-| `MemoryError` với mô hình biến đổi đặc trưng | n × D quá lớn cho số worker hiện tại | Giảm `n_workers` (vd `n_workers=2` trên dòng lệnh), trả về float32, xem playbook §5.4 |
+| `Could not override 'model'. No match in the defaults list` | Misspelled file name in `configs/model/` | Check the name; do not type the `.yaml` extension |
+| `unknown parameter 'x'` (with *did you mean ...* or *valid: ...*) | The config's parameter name differs from `__init__` | Fix the name in the config or the class |
+| `cannot import: ...` | Wrong class path, missing file, or an import error inside the file | Run `python -c "import svmscale.models.<file>"` to see the original error |
+| `gamma is null` | The dataset config has no gamma | Set `gamma` in `configs/dataset/<dataset>.yaml` |
+| Finishes at once, every job `done, skipped` | These jobs already have results for this config and code | As designed. To rerun: `rerun=true` |
+| Every seed gives identical results | The class has no `random_state` parameter | Rename the random parameter to `random_state` |
+| Model missing from a figure | `params_status` is still `default`, or several configurations | See 5.3 |
+| Results not in `results/` | No `configs/local/default.yaml` pointing `paths.results` at `results/`, so they went to `results_local/` | Look in `results_local/`; official numbers come from the assigned machine |
+| PowerShell syntax error or Hydra reads a wrong value | Missing double quotes around a value with `,` `[` `(` `$` | Quote the whole `key=value` |
+| `MemoryError` with a feature-map model | n x D too large for the current worker count | Lower `n_workers` (e.g. `n_workers=2` on the command line), return float32 |
+| LinearSVC very slow, `converged=false` | C too large for this dataset | Use smaller C (the tuning grid goes down to 2^-15) |

@@ -1,21 +1,21 @@
-"""Chạy các job song song, mỗi job trong một tiến trình con mới, có timeout.
+"""Run jobs in parallel, each in a fresh child process, with a timeout.
 
-Vì sao một tiến trình cho mỗi job (``docs/architecture.md`` mục 3):
-- bộ nhớ đỉnh đo được là của riêng lần fit đó, kể cả phần C/C++ của libsvm và BLAS;
-- quá thời gian thì dừng được (không có cách an toàn để dừng ``fit`` trong cùng tiến trình);
-- một job tràn bộ nhớ không làm sập cả lượt chạy.
+Why one process per job (``docs/architecture.md``, section 3):
+- the measured peak memory belongs to that fit alone, including libsvm and BLAS C/C++ memory;
+- a job that runs too long can be stopped (a ``fit`` cannot be stopped safely in-process);
+- a job that runs out of memory does not bring down the whole run.
 
-Có hai giới hạn thời gian, cùng giá trị ``timeout_s``:
-- **fit**: tính từ lúc worker báo đã nạp xong dữ liệu (``started``);
-- **predict** trên tập đánh giá: tính từ lúc fit xong (``fitted``). Tách riêng vì SVC dự đoán
-  chậm (tỉ lệ với số support vector) và câu hỏi chính là "huấn luyện được đến n nào". Predict
-  quá giờ thì dòng kết quả vẫn có ``t_fit_s``.
-Job ``(n, seed)`` **fit** quá thời gian thì mọi job chưa chạy cùng seed với n lớn hơn được đánh
-dấu ``skipped``: n lớn hơn chắc chắn còn chậm hơn, không cần thử. Predict quá thời gian thì không
-bỏ, để đường cong thời gian fit không bị cắt cụt.
+Two time limits, both equal to ``timeout_s``:
+- **fit**: counted from when the worker reports its data is loaded (``started``);
+- **predict** on the evaluation set: counted from the end of fit (``fitted``). Separate because
+  SVC prediction is slow (proportional to the number of support vectors) and the main question
+  is "up to which n can we train". A predict timeout still records ``t_fit_s``.
+If job ``(n, seed)`` times out during **fit**, every pending job with the same seed and a larger
+n is marked ``skipped``: a larger n can only be slower. A predict timeout skips nothing, so the
+fit-time curve is not cut short.
 
-Số luồng BLAS của mỗi job (``OMP_NUM_THREADS``...) được đặt trong biến môi trường **trước khi**
-tiến trình con khởi động, vì numpy chỉ đọc chúng lúc import.
+BLAS thread counts per job (``OMP_NUM_THREADS``...) are set in the environment **before** the
+child starts, because numpy reads them only at import time.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ THREAD_ENV_VARS = (
     "NUMEXPR_NUM_THREADS",
 )
 POLL_S = 0.1
-START_TIMEOUT_S = 900.0  # tối đa cho việc khởi động và nạp dữ liệu trước khi fit
+START_TIMEOUT_S = 900.0  # max time for start-up and data loading before fit
 
 
 @dataclass
@@ -52,7 +52,7 @@ class Summary:
     wall_s: float = 0.0
 
     def __str__(self) -> str:
-        parts = ", ".join(f"{k}={v}" for k, v in sorted(self.counts.items())) or "không có job"
+        parts = ", ".join(f"{k}={v}" for k, v in sorted(self.counts.items())) or "no jobs"
         return f"{parts} ({self.wall_s:.1f} s)"
 
 
@@ -105,10 +105,10 @@ def execute(
     timeout_s: float,
     threads_per_job: int | None = None,
 ) -> Summary:
-    """Chạy ``jobs`` theo thứ tự đã cho, tối đa ``n_workers`` job cùng lúc.
+    """Run ``jobs`` in the given order, at most ``n_workers`` at a time.
 
-    ``on_result(job, result)`` được gọi ở tiến trình chính, ngay khi mỗi job kết thúc
-    (``status`` ∈ ok, error, timeout, skipped).
+    ``on_result(job, result)`` is called in the main process as soon as each job ends
+    (``status`` in ok, error, timeout, skipped).
     """
     from svmscale.experiment.worker import run_job
 
@@ -138,8 +138,7 @@ def execute(
                     j,
                     {
                         "status": "skipped",
-                        "error": f"bỏ qua vì n={timed_out.n_train} (seed {j.seed}) "
-                        "đã quá thời gian",
+                        "error": f"skipped because n={timed_out.n_train} (seed {j.seed}) timed out",
                     },
                 )
             else:
@@ -148,7 +147,7 @@ def execute(
         pending.extend(keep)
 
     log.info(
-        "Chạy %d job: %d worker, %d luồng BLAS/job, timeout %.0f s",
+        "Running %d jobs: %d workers, %d BLAS threads/job, timeout %.0f s",
         len(jobs),
         n_workers,
         threads,
@@ -164,7 +163,7 @@ def execute(
                 )
                 with thread_env(threads):
                     proc.start()
-                send.close()  # tiến trình chính chỉ đọc
+                send.close()  # the main process only reads
                 running.append(_Running(job, proc, recv, time.perf_counter()))
 
             time.sleep(POLL_S)
@@ -183,7 +182,7 @@ def execute(
                         elif kind == "result":
                             result = value
                 except (EOFError, OSError):
-                    pass  # tiến trình con đã đóng đầu ống
+                    pass  # the child closed its end of the pipe
 
                 if result is not None:
                     r.proc.join(10)
@@ -194,14 +193,14 @@ def execute(
                         r.job,
                         {
                             "status": "error",
-                            "error": f"tiến trình con kết thúc bất thường (exit code {code}); "
-                            "thường do thiếu RAM",
+                            "error": f"child process exited abnormally (exit code {code}); "
+                            "usually out of memory",
                         },
                     )
                 elif (r.fitted_at is None and r.started_at is not None
                       and now - r.started_at > timeout_s):  # fmt: skip
                     _kill(r.proc)
-                    finish(r.job, {"status": "timeout", "error": f"fit quá {timeout_s:.0f} s"})
+                    finish(r.job, {"status": "timeout", "error": f"fit exceeded {timeout_s:.0f} s"})
                     skip_larger(r.job)
                 elif r.fitted_at is not None and now - r.fitted_at > timeout_s:
                     _kill(r.proc)
@@ -210,15 +209,15 @@ def execute(
                         {
                             **r.fit_info,
                             "status": "timeout",
-                            "error": f"predict quá {timeout_s:.0f} s",
+                            "error": f"predict exceeded {timeout_s:.0f} s",
                         },
                     )
-                    # không bỏ n lớn hơn: câu hỏi chính là fit được đến n nào
+                    # do not skip larger n: the question is up to which n fit succeeds
                 elif r.started_at is None and now - r.spawned_at > START_TIMEOUT_S:
                     _kill(r.proc)
                     finish(
                         r.job,
-                        {"status": "error", "error": "quá lâu chưa nạp xong dữ liệu"},
+                        {"status": "error", "error": "data loading took too long"},
                     )
                 else:
                     still.append(r)

@@ -1,20 +1,20 @@
-"""Chia dữ liệu cố định thành pool / val / test và lưu ra đĩa.
+"""Fixed pool / val / test split, stored on disk.
 
-Bố cục trên đĩa (``root`` mặc định là ``data/``)::
+On-disk layout (``root`` defaults to ``data/``)::
 
-    data/raw/                         cache tải về của sklearn
+    data/raw/                         sklearn download cache
     data/processed/<name>/
-        X_pool.npy  y_pool.npy  idx_pool.npy     pool: nơi lấy tập con train theo n
-        X_val.npy   y_val.npy   idx_val.npy      val: chỉ dùng để tune
-        X_test.npy  y_test.npy  idx_test.npy     test: chỉ dùng để báo cáo
-        meta.json                                 thông số chia, số mẫu, phân phối lớp, hash
+        X_pool.npy  y_pool.npy  idx_pool.npy     pool: training subsets of size n come from here
+        X_val.npy   y_val.npy   idx_val.npy      val: tuning only
+        X_test.npy  y_test.npy  idx_test.npy     test: reporting only
+        meta.json                                 split parameters, sizes, class counts, hash
 
-``idx_*`` là chỉ số dòng trong dữ liệu gốc (với split ``known``, ``idx_test`` đánh số trong
-tập test chuẩn), giữ lại để kiểm tra và truy vết. ``meta.json`` được ghi **sau cùng**: có file
-này nghĩa là lần chia đã hoàn tất.
+``idx_*`` are row indices in the original data (for a ``known`` split, ``idx_test`` indexes the
+standard test set), kept for checks and traceability. ``meta.json`` is written **last**: its
+presence means the split completed.
 
-Chia một lần, dùng mãi: gọi lại ``make_split`` với cùng thông số thì không làm gì; khác thông số
-thì báo lỗi, vì đổi split làm mọi kết quả cũ mất giá trị.
+Split once, use forever: calling ``make_split`` again with the same parameters does nothing;
+different parameters raise an error, because changing the split invalidates every old result.
 """
 
 from __future__ import annotations
@@ -39,41 +39,41 @@ PARTS: tuple[Part, ...] = ("pool", "val", "test")
 
 
 class SplitMismatchError(RuntimeError):
-    """Đã có split trên đĩa nhưng thông số khác với yêu cầu."""
+    """A split exists on disk but with different parameters than requested."""
 
 
 @dataclass(frozen=True)
 class SplitSpec:
-    """Thông số quyết định một lần chia. Hai spec bằng nhau thì cho đúng cùng một split."""
+    """Parameters that define a split. Equal specs produce the same split."""
 
     name: str
     split_type: SplitType
     split_seed: int
     val_size: int
-    test_size: int | None = None  # chỉ dùng khi split_type="random"
-    options: dict[str, Any] = field(default_factory=dict)  # loader_options trong config
+    test_size: int | None = None  # only for split_type="random"
+    options: dict[str, Any] = field(default_factory=dict)  # loader_options in the config
 
-    # Các khóa khác của config dataset (gamma, n_features, n_classes) chỉ để mô tả hoặc dùng
-    # khi train, không ảnh hưởng việc chia nên không nằm trong spec.
+    # Other dataset config keys (gamma, n_features, n_classes) are descriptive or used for
+    # training; they do not affect the split and are not part of the spec.
 
     @classmethod
     def from_config(cls, cfg: Mapping[str, Any]) -> SplitSpec:
-        """Tạo từ một config dataset (``configs/dataset/<name>.yaml``)."""
+        """Build from a dataset config (``configs/dataset/<name>.yaml``)."""
         cfg = dict(cfg)
         name = cfg.pop("name")
         split_type = cfg.pop("split_type")
         if split_type != SPLIT_TYPE.get(name, split_type):
             raise ValueError(
-                f"configs/dataset/{name}.yaml khai split_type={split_type}, "
-                f"nhưng loader của '{name}' là {SPLIT_TYPE[name]}"
+                f"configs/dataset/{name}.yaml declares split_type={split_type}, "
+                f"but the loader for '{name}' is {SPLIT_TYPE[name]}"
             )
         split_seed = int(cfg.pop("split_seed"))
         val_size = int(cfg.pop("val_size"))
         test_size = cfg.pop("test_size", None)
         if split_type == "random" and test_size is None:
-            raise ValueError(f"Dataset '{name}' chia ngẫu nhiên nên cần test_size trong config")
+            raise ValueError(f"Dataset '{name}' uses a random split, so test_size is required")
         if split_type == "known" and test_size is not None:
-            raise ValueError(f"Dataset '{name}' có test chuẩn nên không được khai test_size")
+            raise ValueError(f"Dataset '{name}' has a standard test set; do not set test_size")
         options = dict(cfg.pop("loader_options", None) or {})
         return cls(
             name=name,
@@ -99,10 +99,10 @@ def _array_digest(h: hashlib._Hash, label: str, arr: np.ndarray) -> None:
 
 
 def compute_split_sha256(name: str, root: str | Path) -> str:
-    """Hash nội dung (dtype, shape, giá trị) của mọi mảng X, y trong split.
+    """Hash of the content (dtype, shape, values) of every X, y array in the split.
 
-    Hash theo nội dung mảng chứ không theo byte của file ``.npy``, nên không phụ thuộc
-    phiên bản numpy đã ghi file.
+    Hashes array content rather than ``.npy`` file bytes, so it does not depend on the numpy
+    version that wrote the files.
     """
     h = hashlib.sha256()
     for part in PARTS:
@@ -143,32 +143,32 @@ def load_meta(name: str, root: str | Path) -> dict[str, Any]:
     path = split_dir(name, root) / "meta.json"
     if not path.exists():
         raise FileNotFoundError(
-            f"Chưa có dữ liệu đã chia cho '{name}' tại {path.parent}. "
-            f"Chạy: python -m svmscale.data.prepare --dataset {name}"
+            f"No split found for '{name}' in {path.parent}. "
+            f"Run: python -m svmscale.data.prepare --dataset {name}"
         )
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def make_split(spec: SplitSpec, root: str | Path, force: bool = False) -> Path:
-    """Tải, chia và lưu dữ liệu. Trả về thư mục chứa split.
+    """Download, split and save the data. Returns the split directory.
 
-    Đã có split cùng spec thì trả về ngay (không tải, không ghi lại).
-    Đã có split khác spec thì báo ``SplitMismatchError``, trừ khi ``force=True``.
+    If a split with the same spec exists, return immediately (no download, no rewrite).
+    If a split with a different spec exists, raise ``SplitMismatchError`` unless ``force=True``.
     """
     out = split_dir(spec.name, root)
     meta_path = out / "meta.json"
     if meta_path.exists() and not force:
         existing = json.loads(meta_path.read_text(encoding="utf-8"))
         if existing["spec"] == json.loads(json.dumps(spec.as_dict())):
-            log.info("Split '%s' đã có và khớp thông số, bỏ qua.", spec.name)
+            log.info("Split '%s' already exists with matching parameters; skipping.", spec.name)
             return out
         raise SplitMismatchError(
-            f"Split '{spec.name}' trên đĩa được tạo với {existing['spec']}, "
-            f"khác thông số hiện tại {spec.as_dict()}. Đổi split làm mọi kết quả cũ mất giá trị. "
-            "Nếu thật sự muốn chia lại: thêm --force (và xóa kết quả cũ của dataset này)."
+            f"Split '{spec.name}' on disk was created with {existing['spec']}, "
+            f"which differs from {spec.as_dict()}. Changing the split invalidates old results. "
+            "To re-split anyway: pass --force (and delete this dataset's old results)."
         )
 
-    log.info("Tải dữ liệu '%s'...", spec.name)
+    log.info("Loading '%s'...", spec.name)
     raw = load_raw(spec.name, Path(root) / "raw", **spec.options)
 
     if spec.split_type == "random":
@@ -182,7 +182,7 @@ def make_split(spec: SplitSpec, root: str | Path, force: bool = False) -> Path:
 
     out.mkdir(parents=True, exist_ok=True)
     if meta_path.exists():
-        meta_path.unlink()  # chia lại (force): xóa dấu "hoàn tất" trước khi ghi đè
+        meta_path.unlink()  # re-split (force): remove the "complete" marker before overwriting
     for part, (X, y, ix) in arrays.items():
         np.save(out / f"X_{part}.npy", np.ascontiguousarray(X, dtype=np.float32))
         np.save(out / f"y_{part}.npy", np.ascontiguousarray(y, dtype=np.int64))
@@ -201,8 +201,8 @@ def make_split(spec: SplitSpec, root: str | Path, force: bool = False) -> Path:
     }
     meta_tmp = out / "meta.json.tmp"
     meta_tmp.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    meta_tmp.replace(meta_path)  # đổi tên là thao tác nguyên tử: meta.json chỉ xuất hiện khi đã đủ
-    log.info("Đã lưu split '%s' vào %s: %s", spec.name, out, meta["sizes"])
+    meta_tmp.replace(meta_path)  # atomic rename: meta.json appears only when complete
+    log.info("Saved split '%s' to %s: %s", spec.name, out, meta["sizes"])
     return out
 
 
@@ -213,11 +213,11 @@ def load_part(
     mmap: bool = True,
     _check_meta: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Đọc ``(X, y)`` của một phần. ``mmap=True``: ánh xạ file, không chép cả mảng vào RAM."""
+    """Read ``(X, y)`` of one part. ``mmap=True`` memory-maps the files instead of copying them."""
     if part not in PARTS:
-        raise ValueError(f"part phải là một trong {PARTS}, nhận '{part}'")
+        raise ValueError(f"part must be one of {PARTS}, got '{part}'")
     if _check_meta:
-        load_meta(name, root)  # báo lỗi rõ ràng nếu chưa chia
+        load_meta(name, root)  # clear error if the data has not been split
     d = split_dir(name, root)
     mode = "r" if mmap else None
     return np.load(d / f"X_{part}.npy", mmap_mode=mode), np.load(
@@ -226,12 +226,12 @@ def load_part(
 
 
 def split_sha256(name: str, root: str | Path) -> str:
-    """Hash đã ghi trong meta.json (nhanh). Dùng ``verify_split`` để tính lại và đối chiếu."""
+    """Hash recorded in meta.json (fast). Use ``verify_split`` to recompute and compare."""
     return load_meta(name, root)["split_sha256"]
 
 
 def verify_split(name: str, root: str | Path) -> bool:
-    """Tính lại hash từ file và so với meta.json: phát hiện file bị sửa hoặc hỏng."""
+    """Recompute the hash from the files and compare with meta.json: detects edits or corruption."""
     return compute_split_sha256(name, root) == split_sha256(name, root)
 
 

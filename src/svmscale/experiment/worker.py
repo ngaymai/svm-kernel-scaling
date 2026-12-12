@@ -1,18 +1,19 @@
-"""Code chạy BÊN TRONG tiến trình con: một tiến trình, một job.
+"""Code that runs INSIDE the child process: one process, one job.
 
-Giao tiếp với executor qua một đầu ``Connection`` (``multiprocessing.Pipe``), theo thứ tự:
+Talks to the executor through one end of a ``multiprocessing.Pipe``, in this order:
 
-1. ``("started", None)``: đã nạp xong dữ liệu, bắt đầu fit. Đồng hồ timeout của fit tính từ
-   đây, nên thời gian khởi động tiến trình và import thư viện không bị tính.
-2. ``("fitted", {t_fit_s, t_fit_cpu_s, ...})``: fit xong, bắt đầu predict. Đồng hồ timeout của
-   predict tính từ đây. Nếu predict quá giờ, executor vẫn ghi được thời gian fit.
-3. ``("result", dict)``: kết quả; ``status`` là ``ok`` hoặc ``error``.
+1. ``("started", None)``: data loaded, fit begins. The fit timeout starts here, so process
+   start-up and library imports are not counted.
+2. ``("fitted", {t_fit_s, t_fit_cpu_s, ...})``: fit done, predict begins. The predict timeout
+   starts here; if predict times out, the executor still records the fit time.
+3. ``("result", dict)``: the result; ``status`` is ``ok`` or ``error``.
 
-Hàm không bao giờ ném lỗi ra ngoài: mọi lỗi thành ``status=error`` kèm thông điệp rút gọn.
-Payload là dict thường (pickle được với ``spawn`` trên Windows); worker tự nạp dữ liệu từ đĩa.
+Never raises: every failure becomes ``status=error`` with a shortened traceback.
+The payload is a plain dict (picklable under ``spawn`` on Windows); the worker loads data from
+disk itself.
 
-Payload gồm: ``dataset``, ``data_root``, ``split_part``, ``n_train``, ``seed``,
-``preprocess_steps``, ``model_steps``, ``preds_path`` (``None`` thì không lưu dự đoán).
+Payload keys: ``dataset``, ``data_root``, ``split_part``, ``n_train``, ``seed``,
+``preprocess_steps``, ``model_steps``, ``preds_path`` (``None``: do not save predictions).
 """
 
 from __future__ import annotations
@@ -83,12 +84,12 @@ def _run(payload: dict[str, Any], conn: Any) -> dict[str, Any]:
 
 
 def run_job(payload: dict[str, Any], conn: Any) -> None:
-    """Điểm vào của tiến trình con."""
+    """Entry point of the child process."""
     try:
         result = _run(payload, conn)
     except MemoryError as e:
         result = {"status": "error", "error": f"MemoryError: {e}"}
-    except BaseException as e:  # noqa: BLE001 - mọi lỗi đều phải về được executor
+    except BaseException as e:  # noqa: BLE001 - every failure must reach the executor
         result = {"status": "error", "error": _short_traceback(e)}
     try:
         conn.send(("result", result))

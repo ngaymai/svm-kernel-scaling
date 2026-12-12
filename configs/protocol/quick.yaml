@@ -1,4 +1,4 @@
-# Chạy nhanh để kiểm tra một config trước khi chạy thật (vài phút).
+# Quick check of a config before a real run (a few minutes).
 name: quick
 split_part: test
 n_grid: [1000, 5000]

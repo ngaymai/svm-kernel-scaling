@@ -1,4 +1,4 @@
-"""Tầng lưu trữ: ghi kết quả CSV, ảnh chụp môi trường, checkpoint.
+"""Tracking layer: CSV results, environment snapshots, checkpoints.
 
-Không import experiment hay models.
+Does not import experiment or models.
 """

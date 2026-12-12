@@ -38,7 +38,7 @@ def root(tmp_path):
             status = "timeout" if (C == 8.0 and g == 1.0) else "ok"
             rows.append(_row("rbf_svm", C, g, acc, status))
     for C in (0.01, 0.1, 1.0):
-        rows.append(_row("logreg", C, acc=0.7 + 0.1 * np.log10(C)))  # tốt nhất ở mép trên
+        rows.append(_row("logreg", C, acc=0.7 + 0.1 * np.log10(C)))  # best at the upper edge
     for r in rows:
         ResultStore(result_path(tmp_path, "tuning", DS, r["model"])).append(r)
     return tmp_path
@@ -62,7 +62,7 @@ def test_ties_prefer_faster_fit(tmp_path):
 
 def test_not_converged_configs_are_excluded(tmp_path):
     rows = [_row("linear_svm", 0.01, acc=0.80), _row("linear_svm", 1.0, acc=0.85)]
-    rows[0]["converged"], rows[1]["converged"] = True, False  # C=1 cao hơn nhưng chưa hội tụ
+    rows[0]["converged"], rows[1]["converged"] = True, False  # C=1 is higher but not converged
     for r in rows:
         ResultStore(result_path(tmp_path, "tuning", DS, "linear_svm")).append(r)
     best = tuning.best_configs(tuning.load_tuning(tmp_path, DS)).iloc[0]

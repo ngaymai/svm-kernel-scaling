@@ -1,7 +1,7 @@
-"""Mọi file config trong repo phải ghép, kiểm tra và dựng được mô hình.
+"""Every config file in the repo must compose, validate and build a model.
 
-Thêm một file vào configs/model/, configs/preprocess/ hay configs/experiment/ là test này tự
-kiểm tra file đó: CI sẽ đỏ nếu sai tên class, sai tên tham số hay gõ sai hparams.
+Adding a file to configs/model/, configs/preprocess/ or configs/experiment/ makes this test check
+it: CI fails on a wrong class path, an unknown parameter or a misspelt hparam.
 """
 
 from pathlib import Path
@@ -84,7 +84,7 @@ def test_standard_continuous_only_scales_first_columns():
     assert np.allclose(Xt[:, 10:], X[:, 10:])
 
 
-# --------------------------------------------------------------------------- hành vi
+# --------------------------------------------------------------------------- behaviour
 
 
 def test_defaults_and_paths_are_absolute():

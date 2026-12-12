@@ -1,4 +1,4 @@
-"""Tầng thực thi: sinh job, chạy song song trong tiến trình con có timeout.
+"""Execution layer: build jobs and run them in parallel child processes with a timeout.
 
-Đo thời gian huấn luyện, thời gian dự đoán và bộ nhớ đỉnh của từng lần fit.
+Measures training time, prediction time and peak memory of each fit.
 """

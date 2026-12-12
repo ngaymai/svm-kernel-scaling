@@ -1,4 +1,4 @@
-# E5: ablation chuẩn hóa và độ nhạy γ, ở n cố định với nhiều seed.
+# E5: scaling ablation and gamma sensitivity at a fixed n with several seeds.
 name: ablation
 split_part: test
 n_grid: [10000]

@@ -6,7 +6,7 @@ from svmscale.data.sampling import nested_subsample, stratified_order
 
 @pytest.fixture
 def y_pool():
-    # 3 lớp mất cân bằng: 60% / 30% / 10%
+    # 3 imbalanced classes: 60% / 30% / 10%
     rng = np.random.default_rng(123)
     return rng.permutation(np.repeat([0, 1, 2], [6000, 3000, 1000]))
 
@@ -22,7 +22,7 @@ def test_exact_size_and_unique(y_pool):
     idx = nested_subsample(y_pool, 1234, seed=0)
     assert len(idx) == 1234
     assert len(np.unique(idx)) == 1234
-    assert np.all(np.diff(idx) > 0)  # trả về đã sắp tăng dần
+    assert np.all(np.diff(idx) > 0)  # returned in increasing order
 
 
 @pytest.mark.parametrize("n", [50, 333, 2000, 7777])

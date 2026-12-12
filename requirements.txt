@@ -1,4 +1,4 @@
-# Phiên bản cố định để tái lập. Sinh bằng: pip freeze --exclude-editable
+# Pinned for reproducibility. Generated with: pip freeze --exclude-editable
 # Python 3.10.11, Windows
 antlr4-python3-runtime==4.9.3
 cfgv==3.5.0

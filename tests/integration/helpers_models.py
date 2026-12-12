@@ -1,7 +1,7 @@
-"""Mô hình giả cho test runner: chậm theo n, hoặc lỗi theo yêu cầu.
+"""Fake models for runner tests: slow in proportion to n, or failing on demand.
 
-Tiến trình con (spawn) import module này theo ``_target_: helpers_models.<Class>``; được vì
-pytest thêm thư mục ``tests/integration`` vào ``sys.path`` và tiến trình con kế thừa ``sys.path``.
+Child processes (spawn) import this module via ``_target_: helpers_models.<Class>``; this works
+because pytest adds ``tests/integration`` to ``sys.path`` and children inherit ``sys.path``.
 """
 
 import time
@@ -11,7 +11,7 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 
 
 class SleepClassifier(BaseEstimator, ClassifierMixin):
-    """Ngủ ``sleep_per_sample * n`` giây khi fit, ``predict_sleep`` giây khi predict."""
+    """Sleep ``sleep_per_sample * n`` seconds in fit and ``predict_sleep`` seconds in predict."""
 
     def __init__(self, sleep_per_sample=0.0, predict_sleep=0.0, random_state=None):
         self.sleep_per_sample = sleep_per_sample
@@ -30,14 +30,14 @@ class SleepClassifier(BaseEstimator, ClassifierMixin):
 
 
 class FailingClassifier(BaseEstimator, ClassifierMixin):
-    """Ném lỗi khi fit với n >= ``fail_from_n``."""
+    """Raise in fit when n >= ``fail_from_n``."""
 
     def __init__(self, fail_from_n=0):
         self.fail_from_n = fail_from_n
 
     def fit(self, X, y):
         if len(X) >= self.fail_from_n:
-            raise ValueError(f"lỗi cố ý ở n={len(X)}")
+            raise ValueError(f"deliberate failure at n={len(X)}")
         self.c_ = y[0]
         return self
 

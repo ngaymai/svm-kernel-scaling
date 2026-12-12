@@ -1,5 +1,5 @@
-"""Tầng mô hình: dựng Pipeline từ config và chứa các mô hình tự cài đặt.
+"""Model layer: build pipelines from configs; home of custom model implementations.
 
-Mô hình tự cài đặt: mỗi file một mô hình, class theo hợp đồng sklearn
-(xem docs/integration_guide.md, kịch bản C).
+Custom models: one file per model, classes follow the scikit-learn estimator contract
+(see docs/integration_guide.md, scenario C).
 """

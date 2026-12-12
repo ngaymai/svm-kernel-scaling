@@ -1,4 +1,4 @@
-# Cho test và CI, dùng với dataset=toy (vài giây).
+# For tests and CI, with dataset=toy (a few seconds).
 name: smoke
 split_part: test
 n_grid: [200, 500]

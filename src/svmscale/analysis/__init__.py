@@ -1,1 +1,1 @@
-"""Tầng phân tích: biểu đồ, kiểm định, bảng. Chỉ đọc kết quả, không bao giờ train."""
+"""Analysis layer: figures, statistical tests, tables. Reads results only; never trains."""

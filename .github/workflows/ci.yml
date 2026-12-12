@@ -16,8 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows vì máy chạy thí nghiệm chính là Windows (đo bộ nhớ khác Linux);
-        # Ubuntu vì Colab và máy Linux.
+        # Windows: the main experiment machine runs Windows (memory is measured differently);
+        # Ubuntu: Colab and Linux machines.
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v5

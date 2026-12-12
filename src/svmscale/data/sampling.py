@@ -1,18 +1,17 @@
-"""Lấy tập con train theo (n, seed): stratified và lồng nhau.
+"""Training subsets by (n, seed): stratified and nested.
 
-Tính chất bảo đảm (playbook §2):
-1. **Lồng nhau:** cùng ``seed``, nếu ``n1 < n2`` thì tập con cỡ ``n1`` nằm trọn trong
-   tập con cỡ ``n2``.
-   Nhờ vậy khi tăng n, chênh lệch kết quả đến từ việc có thêm dữ liệu, không phải từ việc
-   lấy một mẫu ngẫu nhiên khác.
-2. **Stratified:** tỉ lệ các lớp trong tập con xấp xỉ tỉ lệ trong pool (sai lệch dưới 1 mẫu mỗi lớp
-   khi làm tròn).
-3. **Tất định:** cùng ``(y_pool, n, seed)`` thì cùng kết quả trên mọi máy.
+Guarantees:
+1. **Nested:** for the same ``seed``, if ``n1 < n2`` the subset of size ``n1`` is contained in
+   the subset of size ``n2``. Differences between n values therefore come from more data, not
+   from drawing a different random sample.
+2. **Stratified:** class proportions in the subset match the pool (off by less than one sample
+   per class due to rounding).
+3. **Deterministic:** the same ``(y_pool, n, seed)`` gives the same result on every machine.
 
-Cách làm: mỗi lớp xáo trộn riêng; mẫu đứng thứ r trong lớp c (lớp có m_c mẫu) được gán
-"vị trí tương đối" (r + u) / m_c với u ~ U(0, 1). Sắp toàn bộ pool theo vị trí tương đối rồi lấy
-n phần tử đầu. Mọi tiền tố của thứ tự này đều gần đúng tỉ lệ lớp, và tiền tố ngắn luôn nằm trong
-tiền tố dài, nên cả ba tính chất cùng đúng.
+Method: shuffle each class separately; the sample at rank r in class c (which has m_c samples)
+gets the relative position (r + u) / m_c with u ~ U(0, 1). Sort the whole pool by relative
+position and take the first n. Every prefix of this order is close to stratified, and a shorter
+prefix is always inside a longer one, so all three properties hold.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ import numpy as np
 
 
 def stratified_order(y_pool: np.ndarray, seed: int) -> np.ndarray:
-    """Thứ tự (hoán vị chỉ số của pool) mà mọi tiền tố đều xấp xỉ stratified."""
+    """An ordering (permutation of pool indices) whose every prefix is nearly stratified."""
     y_pool = np.asarray(y_pool)
     rng = np.random.default_rng(seed)
     position = np.empty(len(y_pool), dtype=np.float64)
@@ -30,19 +29,19 @@ def stratified_order(y_pool: np.ndarray, seed: int) -> np.ndarray:
         perm = rng.permutation(idx)
         m = len(perm)
         position[perm] = (np.arange(m) + rng.random(m)) / m
-    # stable sort: tie (rất hiếm) được phá theo chỉ số, vẫn tất định
+    # stable sort: (very rare) ties are broken by index, still deterministic
     return np.argsort(position, kind="stable")
 
 
 def nested_subsample(y_pool: np.ndarray, n: int | None, seed: int) -> np.ndarray:
-    """Chỉ số (đã sắp tăng dần) của tập con cỡ ``n`` trong pool.
+    """Sorted indices of the size-``n`` subset of the pool.
 
-    ``n=None`` nghĩa là lấy toàn bộ pool.
+    ``n=None`` means the whole pool.
     """
     size = len(y_pool)
     if n is None:
         return np.arange(size)
     if not 1 <= n <= size:
-        raise ValueError(f"n phải trong [1, {size}] (cỡ pool), nhận {n}")
+        raise ValueError(f"n must be in [1, {size}] (pool size), got {n}")
     order = stratified_order(y_pool, seed)
     return np.sort(order[:n])

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Tái lập mọi kết quả trong báo cáo (bản cho Linux/macOS/Colab của scripts/reproduce.ps1).
+# Reproduce every result in the report (Linux/macOS/Colab version of scripts/reproduce.ps1).
 #
-#   bash scripts/reproduce.sh quick            # kiểm tra pipeline, ghi vào results_local/reproduce
-#   bash scripts/reproduce.sh full             # chạy thật protocol scaling, ghi vào results/
+#   bash scripts/reproduce.sh quick            # pipeline check; writes to results_local/reproduce
+#   bash scripts/reproduce.sh full             # real scaling protocol; writes to results/
 #
-# Biến môi trường tùy chọn: DATASETS, MODELS, WORKERS, RESULTS, HOST_LABEL, REFERENCE, PYTHON,
-# INCLUDE_DEFAULT=1, SKIP_RUN=1. Job đã có kết quả được runner tự bỏ qua, nên chạy lại là an toàn.
+# Optional environment variables: DATASETS, MODELS, WORKERS, RESULTS, HOST_LABEL, REFERENCE, PYTHON,
+# INCLUDE_DEFAULT=1, SKIP_RUN=1. The runner skips finished jobs, so rerunning is safe.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,7 +19,7 @@ INCLUDE_DEFAULT="${INCLUDE_DEFAULT:-0}"
 case "$MODE" in
   quick) PROTOCOL=quick;   RESULTS="${RESULTS:-results_local/reproduce}"; INCLUDE_DEFAULT=1 ;;
   full)  PROTOCOL=scaling; RESULTS="${RESULTS:-results}" ;;
-  *) echo "MODE phải là quick hoặc full" >&2; exit 2 ;;
+  *) echo "MODE must be quick or full" >&2; exit 2 ;;
 esac
 
 COMMON=("protocol=$PROTOCOL" "paths.results=$RESULTS")
@@ -36,16 +36,16 @@ step() {
 
 start=$SECONDS
 for ds in $DATASETS; do
-  step "Chuẩn bị dữ liệu $ds" -m svmscale.data.prepare --dataset "$ds" --verify
+  step "Prepare data: $ds" -m svmscale.data.prepare --dataset "$ds" --verify
 done
 if [[ "${SKIP_RUN:-0}" != "1" ]]; then
   for ds in $DATASETS; do
-    step "Thí nghiệm $PROTOCOL trên $ds" -m svmscale.run -m "model=$MODELS" "dataset=$ds" "${COMMON[@]}"
+    step "Run $PROTOCOL on $ds" -m svmscale.run -m "model=$MODELS" "dataset=$ds" "${COMMON[@]}"
   done
 fi
 for ds in $DATASETS; do
   base=(--root "$RESULTS" --protocol "$PROTOCOL" --dataset "$ds" "${FILTER[@]}")
-  step "Biểu đồ $ds" -m svmscale.analysis.plots "${base[@]}"
-  step "Kiểm định $ds" -m svmscale.analysis.stats --reference "$REFERENCE" "${base[@]}"
+  step "Figures: $ds" -m svmscale.analysis.plots "${base[@]}"
+  step "Statistical tests: $ds" -m svmscale.analysis.stats --reference "$REFERENCE" "${base[@]}"
 done
-echo; echo "Xong sau $((SECONDS - start)) s. Hình: $RESULTS/figures/$PROTOCOL/, bảng: $RESULTS/tables/$PROTOCOL/"
+echo; echo "Done in $((SECONDS - start)) s. Figures: $RESULTS/figures/$PROTOCOL/, tables: $RESULTS/tables/$PROTOCOL/"

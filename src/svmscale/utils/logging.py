@@ -1,7 +1,7 @@
-"""Cấu hình log chung.
+"""Shared logging setup.
 
-Quy ước (docs/architecture.md mục 8): code thư viện dùng ``get_logger(__name__)``,
-không dùng ``print``. Chỉ điểm vào dòng lệnh mới gọi ``setup_logging``.
+Convention (docs/architecture.md, section 8): library code uses ``get_logger(__name__)``,
+never ``print``. Only command-line entry points call ``setup_logging``.
 """
 
 from __future__ import annotations
@@ -15,14 +15,14 @@ _HANDLER_TAG = "_svmscale_handler"
 
 
 def get_logger(name: str) -> logging.Logger:
-    """Logger theo tên module."""
+    """Logger named after the module."""
     return logging.getLogger(name)
 
 
 def setup_logging(level: int | str = "INFO", log_file: str | Path | None = None) -> None:
-    """Gắn handler cho logger gốc của package ``svmscale``.
+    """Attach handlers to the root logger of the ``svmscale`` package.
 
-    Gọi nhiều lần không sinh log trùng: handler cũ của hàm này được thay thế.
+    Safe to call more than once: handlers added by earlier calls are replaced.
     """
     logger = logging.getLogger("svmscale")
     logger.setLevel(level)

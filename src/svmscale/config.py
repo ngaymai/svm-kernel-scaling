@@ -1,11 +1,11 @@
-"""Nạp, kiểm tra và băm config Hydra.
+"""Load, validate and hash Hydra configs.
 
-``run.py`` dùng ``@hydra.main`` với ``config_dir()``; test và công cụ khác dùng ``compose`` để
-lấy cùng một config mà không cần dòng lệnh. Sau khi ghép, config được chuyển sang dict thường
-(``to_plain``) trước khi đi tiếp: các tầng bên dưới không phụ thuộc Hydra, và dict thường
-pickle được để gửi sang tiến trình con.
+``run.py`` uses ``@hydra.main`` with ``config_dir()``; tests and other tools use ``compose`` to
+get the same config without a command line. After composition the config becomes a plain dict
+(``to_plain``): lower layers do not depend on Hydra, and plain dicts can be pickled and sent to
+child processes.
 
-Schema tối thiểu của từng nhóm: ``REQUIRED`` (khớp ``docs/architecture.md`` mục 5).
+Minimal schema of each group: ``REQUIRED`` (matches ``docs/architecture.md``, section 5).
 """
 
 from __future__ import annotations
@@ -44,8 +44,8 @@ _DATASET_GAMMA_REF = "${dataset.gamma}"
 
 
 def config_dir() -> Path:
-    """Thư mục ``configs/``: biến môi trường ``SVMSCALE_CONFIG_DIR``, rồi ``./configs``, rồi
-    thư mục ``configs/`` của repo chứa package (khi cài ``pip install -e .``)."""
+    """The ``configs/`` directory: ``SVMSCALE_CONFIG_DIR`` if set, else ``./configs``, else the
+    ``configs/`` folder of the repo that contains the package (``pip install -e .``)."""
     env = os.environ.get("SVMSCALE_CONFIG_DIR")
     if env:
         return Path(env).resolve()
@@ -56,7 +56,7 @@ def config_dir() -> Path:
 
 
 def compose(overrides: Iterable[str] = (), directory: str | Path | None = None) -> DictConfig:
-    """Ghép config như khi chạy ``python -m svmscale.run <overrides>``."""
+    """Compose the config exactly as ``python -m svmscale.run <overrides>`` would."""
     from hydra import compose as hydra_compose
     from hydra import initialize_config_dir
     from hydra.core.global_hydra import GlobalHydra
@@ -69,7 +69,7 @@ def compose(overrides: Iterable[str] = (), directory: str | Path | None = None) 
 
 
 def to_plain(cfg: DictConfig) -> dict[str, Any]:
-    """Dict thường, đã giải mọi ``${...}``, bỏ khóa ``hydra``, đường dẫn thành tuyệt đối."""
+    """Plain dict with every ``${...}`` resolved, ``hydra`` dropped and absolute paths."""
     plain = OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
     assert isinstance(plain, dict)
     plain.pop("hydra", None)
@@ -80,15 +80,14 @@ def to_plain(cfg: DictConfig) -> dict[str, Any]:
 
 
 def config_hash(plain: Mapping[str, Any]) -> str:
-    """Hash phần quyết định kết quả của một job: dataset + preprocess + model.
+    """Hash of what determines a job's result: dataset + preprocess + model.
 
-    ``protocol`` không nằm trong hash vì nó chỉ quyết định chạy những job nào (n, seed),
-    không đổi kết quả của từng job.
+    ``protocol`` is excluded: it only decides which jobs (n, seed) run, not their results.
     """
     return stable_hash({g: plain[g] for g in HASHED_GROUPS})
 
 
-# --------------------------------------------------------------------------- kiểm tra
+# --------------------------------------------------------------------------- validation
 
 
 def _schema_issues(plain: Mapping[str, Any]) -> list[Issue]:
@@ -96,48 +95,50 @@ def _schema_issues(plain: Mapping[str, Any]) -> list[Issue]:
     for group, keys in REQUIRED.items():
         section = plain.get(group)
         if not isinstance(section, Mapping):
-            issues.append(Issue("error", group, "thiếu nhóm config", f"chọn bằng {group}=<tên>"))
+            issues.append(
+                Issue("error", group, "missing config group", f"select it with {group}=<name>")
+            )
             continue
         for k in keys:
             if k not in section:
-                issues.append(Issue("error", f"{group}.{k}", "thiếu khóa bắt buộc"))
+                issues.append(Issue("error", f"{group}.{k}", "missing required key"))
     for k in TOP_LEVEL:
         if k not in plain:
-            issues.append(Issue("error", k, "thiếu khóa cấp gốc (configs/config.yaml)"))
+            issues.append(Issue("error", k, "missing top-level key (configs/config.yaml)"))
     if issues:
         return issues
 
     model, proto, ds = plain["model"], plain["protocol"], plain["dataset"]
     if model["params_status"] not in ("default", "tuned"):
-        issues.append(Issue("error", "model.params_status", "phải là 'default' hoặc 'tuned'"))
+        issues.append(Issue("error", "model.params_status", "must be 'default' or 'tuned'"))
     if proto["split_part"] not in ("test", "val"):
-        issues.append(Issue("error", "protocol.split_part", "phải là 'test' hoặc 'val'"))
+        issues.append(Issue("error", "protocol.split_part", "must be 'test' or 'val'"))
     if not proto["seeds"]:
-        issues.append(Issue("error", "protocol.seeds", "rỗng"))
+        issues.append(Issue("error", "protocol.seeds", "empty"))
     if not proto["n_grid"]:
-        issues.append(Issue("error", "protocol.n_grid", "rỗng"))
+        issues.append(Issue("error", "protocol.n_grid", "empty"))
     for n in proto["n_grid"] or []:
         if n is not None and (not isinstance(n, int) or n < 1):
             issues.append(
                 Issue(
                     "error",
                     "protocol.n_grid",
-                    f"giá trị {n!r} không hợp lệ",
-                    "số nguyên >= 1 hoặc null",
+                    f"invalid value {n!r}",
+                    "an integer >= 1 or null",
                 )
             )
     if not isinstance(plain["n_workers"], int) or plain["n_workers"] < 1:
-        issues.append(Issue("error", "n_workers", "phải là số nguyên >= 1"))
+        issues.append(Issue("error", "n_workers", "must be an integer >= 1"))
     tpj = plain["threads_per_job"]
     if tpj is not None and (not isinstance(tpj, int) or tpj < 1):
-        issues.append(Issue("error", "threads_per_job", "phải là null hoặc số nguyên >= 1"))
+        issues.append(Issue("error", "threads_per_job", "must be null or an integer >= 1"))
     if ds.get("gamma") is not None and ds["gamma"] <= 0:
-        issues.append(Issue("error", "dataset.gamma", "phải > 0"))
+        issues.append(Issue("error", "dataset.gamma", "must be > 0"))
     return issues
 
 
 def _hparam_issues(raw_model: Mapping[str, Any], plain: Mapping[str, Any]) -> list[Issue]:
-    """hparams nào không được bước nào dùng thì gần như chắc chắn là gõ sai tên."""
+    """An hparam that no step uses is almost certainly a typo."""
     steps_text = str(raw_model.get("steps"))
     used = set(_HPARAM_REF.findall(steps_text))
     issues = []
@@ -148,8 +149,8 @@ def _hparam_issues(raw_model: Mapping[str, Any], plain: Mapping[str, Any]) -> li
                 Issue(
                     "error",
                     f"model.hparams.{name}",
-                    "không bước nào dùng tham số này (gõ sai tên?)",
-                    f"các hparams được dùng: {', '.join(close) or '(không có)'}",
+                    "no step uses this parameter (typo?)",
+                    f"hparams in use: {', '.join(close) or '(none)'}",
                 )
             )
     if (
@@ -161,19 +162,19 @@ def _hparam_issues(raw_model: Mapping[str, Any], plain: Mapping[str, Any]) -> li
             Issue(
                 "warning",
                 "dataset.gamma",
-                "mô hình ghi tuned nhưng γ của dataset vẫn là giá trị mặc định",
-                "tune γ rồi đặt gamma_status: tuned trong configs/dataset/<dataset>.yaml",
+                "the model is marked tuned but the dataset gamma is still the default",
+                "tune gamma, then set gamma_status: tuned in configs/dataset/<dataset>.yaml",
             )
         )
     return issues
 
 
 def validate(cfg: DictConfig) -> list[Issue]:
-    """Mọi lỗi và cảnh báo của một config đã ghép. Không chạy hay fit gì."""
+    """All errors and warnings of a composed config. Runs and fits nothing."""
     try:
         plain = to_plain(cfg)
-    except Exception as e:  # ${...} không giải được, giá trị bắt buộc bị thiếu
-        return [Issue("error", "config", f"không giải được: {e}")]
+    except Exception as e:  # unresolvable ${...} or missing mandatory value
+        return [Issue("error", "config", f"cannot resolve: {e}")]
     issues = _schema_issues(plain)
     if errors(issues):
         return issues
@@ -184,7 +185,7 @@ def validate(cfg: DictConfig) -> list[Issue]:
 
 
 def load(cfg: DictConfig) -> tuple[dict[str, Any], list[Issue]]:
-    """Kiểm tra rồi trả ``(dict thường, cảnh báo)``. Có lỗi thì ném ``ConfigError``."""
+    """Validate and return ``(plain dict, warnings)``; raise ``ConfigError`` on any error."""
     issues = validate(cfg)
     if errors(issues):
         raise ConfigError(issues)

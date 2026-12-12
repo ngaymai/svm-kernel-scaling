@@ -52,8 +52,8 @@ def test_empty_model_steps():
 
 
 def test_last_step_must_predict_and_middle_must_transform():
-    assert errors(validate(_cfg([RFF])))  # RBFSampler không có predict
-    assert errors(validate(_cfg([LSVC, LSVC])))  # LinearSVC không có transform
+    assert errors(validate(_cfg([RFF])))  # RBFSampler has no predict
+    assert errors(validate(_cfg([LSVC, LSVC])))  # LinearSVC has no transform
 
 
 def test_scaler_in_model_steps_warns():
@@ -71,7 +71,7 @@ def test_locate_errors():
 
 @pytest.fixture
 def custom_module(tmp_path, monkeypatch):
-    """Một module giả lập class tự viết, nằm ngoài package svmscale."""
+    """A module that mimics a custom class, outside the svmscale package."""
     pkg = tmp_path / "custom_models_pkg"
     pkg.mkdir()
     (pkg / "__init__.py").write_text("")

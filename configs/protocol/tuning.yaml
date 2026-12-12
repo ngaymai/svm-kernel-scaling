@@ -1,7 +1,7 @@
-# Tune siêu tham số trên val ở n_tune cố định (playbook §4). Quét bằng -m, ví dụ:
+# Hyperparameter tuning on val at a fixed n_tune. Sweep with -m, for example:
 #   python -m svmscale.run -m protocol=tuning model=rbf_svm "model.hparams.C=0.25,1,4,16"
 name: tuning
-split_part: val           # KHÔNG BAO GIỜ tune trên test
+split_part: val           # NEVER tune on test
 n_grid: [10000]
 seeds: [0]
 timeout_s: 1800

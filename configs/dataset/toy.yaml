@@ -1,4 +1,4 @@
-# Dữ liệu giả sinh bằng make_classification, dùng cho test và CI (không cần tải mạng).
+# Synthetic data from make_classification, for tests and CI (no download).
 name: toy
 split_type: random
 split_seed: 0
@@ -8,7 +8,7 @@ n_features: 20
 n_classes: 3
 gamma: 0.05
 gamma_status: default
-loader_options:      # truyền thẳng vào loader; thuộc spec nên đổi thì phải chia lại
+loader_options:      # passed to the loader; part of the split spec, so changing it re-splits
   n_samples: 3000
   n_features: 20
   n_classes: 3

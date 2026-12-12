@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "svmscale"
 version = "0.1.0"
-description = "SVM và kernel methods ở quy mô lớn: so sánh độ chính xác, thời gian và bộ nhớ theo kích thước dữ liệu."
+description = "SVM and kernel methods at scale: accuracy, training time and memory as the training set grows."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -57,5 +57,5 @@ select = [
 testpaths = ["tests"]
 addopts = "-ra"
 markers = [
-    "integration: chạy thật trên dữ liệu toy, chậm hơn unit test",
+    "integration: real runs on toy data, slower than unit tests",
 ]

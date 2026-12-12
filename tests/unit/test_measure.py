@@ -22,10 +22,10 @@ def test_rss_is_positive_and_peak_not_below_current():
 
 
 def _allocate_and_report(size_mb: int, q) -> None:
-    # Mốc là RSS HIỆN TẠI trước khi cấp phát (như baseline_mem_mb của worker), không phải peak
-    # trước đó: trên Linux peak lúc import thư viện có thể đã cao hơn RSS hiện tại.
+    # Baseline is the CURRENT RSS before allocating (like the worker's baseline_mem_mb), not the
+    # earlier peak: on Linux the peak reached while importing libraries can exceed current RSS.
     before = current_rss_mb()
-    a = np.ones(size_mb * 2**20 // 8)  # ghi thật vào từng trang nhớ
+    a = np.ones(size_mb * 2**20 // 8)  # actually touch every page
     a.sum()
     del a
     after = peak_rss_mb()
@@ -33,9 +33,9 @@ def _allocate_and_report(size_mb: int, q) -> None:
 
 
 def test_peak_captures_freed_allocation_in_child_process():
-    """Cấp phát 300 MB rồi giải phóng: peak phải tăng khoảng 300 MB dù RSS hiện tại đã giảm.
+    """Allocate 300 MB and free it: the peak must rise by about 300 MB although RSS drops again.
 
-    Chạy trong tiến trình con mới (spawn), đúng như cách worker đo một job.
+    Runs in a fresh (spawned) child process, exactly as the worker measures a job.
     """
     ctx = mp.get_context("spawn")
     q = ctx.Queue()
@@ -43,8 +43,8 @@ def test_peak_captures_freed_allocation_in_child_process():
     p.start()
     before, after, current = q.get(timeout=120)
     p.join(timeout=60)
-    assert after - before > 250, (before, after)  # peak ≥ RSS trước + phần cấp phát
-    assert current < after - 200  # đã giải phóng nhưng peak vẫn giữ
+    assert after - before > 250, (before, after)  # peak >= previous RSS + the allocation
+    assert current < after - 200  # freed, but the peak stays
 
 
 def test_convergence_monitor_flags_non_converged():

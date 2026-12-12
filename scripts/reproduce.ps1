@@ -1,18 +1,18 @@
 ﻿<#
 .SYNOPSIS
-    Tái lập mọi kết quả trong báo cáo: dữ liệu -> thí nghiệm -> hình -> kiểm định.
+    Reproduce every result in the report: data -> experiments -> figures -> statistical tests.
 
 .DESCRIPTION
-    Script chỉ gọi đúng các lệnh ghi trong README (mục "Tái lập kết quả"), không có logic riêng.
-    Job nào đã có kết quả thì runner tự bỏ qua, nên chạy lại script sau khi bị ngắt là an toàn.
+    The script only calls the commands listed in the README ("Reproducing the results"); no logic of its own.
+    The runner skips jobs that already have results, so rerunning after an interruption is safe.
 
-    -Mode quick : kiểm tra pipeline trong vài phút (n nhỏ, 1 seed), ghi vào results_local/reproduce.
-    -Mode full  : chạy thật theo protocol scaling, ghi vào results/. Mất nhiều giờ.
+    -Mode quick : checks the pipeline in minutes (small n, 1 seed); writes to results_local/reproduce.
+    -Mode full  : the real scaling protocol; writes to results/. Takes hours.
 
 .EXAMPLE
     .\scripts\reproduce.ps1 -Mode quick
 .EXAMPLE
-    .\scripts\reproduce.ps1 -Mode full -Workers 4 -HostLabel may-lab
+    .\scripts\reproduce.ps1 -Mode full -Workers 4 -HostLabel lab-server
 #>
 [CmdletBinding()]
 param(
@@ -35,7 +35,7 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 if ($Mode -eq "quick") {
     $protocol = "quick"
     if (-not $Results) { $Results = "results_local/reproduce" }
-    $IncludeDefault = $true  # quick chạy được cả khi chưa tune
+    $IncludeDefault = $true  # quick also works before tuning
 } else {
     $protocol = "scaling"
     if (-not $Results) { $Results = "results" }
@@ -45,13 +45,13 @@ function Invoke-Step([string]$Title, [string[]]$Arguments) {
     Write-Host ""
     Write-Host "==> $Title" -ForegroundColor Cyan
     Write-Host "    $Python $($Arguments -join ' ')"
-    # Python ghi log ra stderr; PowerShell 5.1 coi đó là lỗi nếu để Stop, nên chỉ xét exit code.
+    # Python logs to stderr, which PowerShell 5.1 treats as an error under Stop; check the exit code only.
     $ErrorActionPreference = "Continue"
     & $Python @Arguments 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $ErrorActionPreference = "Stop"
     if ($code -ne 0) {
-        throw "Bước '$Title' lỗi (exit code $code). Xem log ở trên."
+        throw "Step '$Title' failed (exit code $code). See the log above."
     }
 }
 
@@ -63,12 +63,12 @@ if ($IncludeDefault) { $filter += "--include-default" }
 
 $start = Get-Date
 foreach ($ds in $Datasets) {
-    Invoke-Step "Chuẩn bị dữ liệu $ds" @("-m", "svmscale.data.prepare", "--dataset", $ds, "--verify")
+    Invoke-Step "Prepare data: $ds" @("-m", "svmscale.data.prepare", "--dataset", $ds, "--verify")
 }
 
 if (-not $SkipRun) {
     foreach ($ds in $Datasets) {
-        Invoke-Step "Thí nghiệm $protocol trên $ds" (
+        Invoke-Step "Run $protocol on $ds" (
             @("-m", "svmscale.run", "-m", "model=$($Models -join ',')", "dataset=$ds") + $common
         )
     }
@@ -76,10 +76,10 @@ if (-not $SkipRun) {
 
 foreach ($ds in $Datasets) {
     $base = @("--root", $Results, "--protocol", $protocol, "--dataset", $ds) + $filter
-    Invoke-Step "Biểu đồ $ds" (@("-m", "svmscale.analysis.plots") + $base)
-    Invoke-Step "Kiểm định $ds" (@("-m", "svmscale.analysis.stats", "--reference", $Reference) + $base)
+    Invoke-Step "Figures: $ds" (@("-m", "svmscale.analysis.plots") + $base)
+    Invoke-Step "Statistical tests: $ds" (@("-m", "svmscale.analysis.stats", "--reference", $Reference) + $base)
 }
 
 $elapsed = (Get-Date) - $start
 Write-Host ""
-Write-Host ("Xong sau {0:hh\:mm\:ss}. Hình: {1}/figures/{2}/, bảng: {1}/tables/{2}/" -f $elapsed, $Results, $protocol) -ForegroundColor Green
+Write-Host ("Done in {0:hh\:mm\:ss}. Figures: {1}/figures/{2}/, tables: {1}/tables/{2}/" -f $elapsed, $Results, $protocol) -ForegroundColor Green

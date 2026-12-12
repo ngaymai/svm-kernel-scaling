@@ -45,7 +45,7 @@ def test_rff_pipeline_stats(data):
     s = model_stats(pipe)
     assert s["D_or_m"] == 64
     assert s["n_sv"] is None
-    assert s["n_params"] == 3 * 64 + 3  # one-vs-rest: 3 lớp x 64 chiều + 3 hệ số chặn
+    assert s["n_params"] == 3 * 64 + 3  # one-vs-rest: 3 classes x 64 features + 3 intercepts
 
 
 @pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")

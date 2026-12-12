@@ -1,7 +1,7 @@
 # configs/experiment/
 
-Mỗi file `<dataset>_<model>.yaml` ghi **tham số đã tune** của một mô hình trên một dataset.
-Mẫu và cách dùng: `docs/integration_guide.md`, kịch bản B.
+Each `<dataset>_<model>.yaml` file holds the **tuned parameters** of one model on one dataset.
+Template and usage: `docs/integration_guide.md`, scenario B.
 
 ```yaml
 # @package _global_

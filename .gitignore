@@ -6,24 +6,24 @@ __pycache__/
 build/
 dist/
 
-# Môi trường
+# Environments
 .venv/
 venv/
 .env
 
-# Công cụ
+# Tools
 .pytest_cache/
 .ruff_cache/
 .ipynb_checkpoints/
 .vscode/
 .idea/
 
-# Dữ liệu và tài liệu bên ngoài (không đưa lên git)
+# Data and external material (never committed)
 /data/
 /references/
 /Requirements/
 
-# Kết quả: chỉ commit CSV, hình và thông tin máy trong results/
+# Results: only CSVs, figures and environment snapshots in results/ are committed
 results_local/
 results/preds/
 results/runs/
@@ -32,10 +32,16 @@ results/models/
 /outputs/
 /multirun/
 
-# Cấu hình riêng từng máy (chỉ commit file mẫu)
+# Per-machine config (only the example is committed)
 configs/local/*
 !configs/local/example.yaml
 
-# Hệ điều hành
+# Operating system
 .DS_Store
 Thumbs.db
+
+# Internal working notes: kept locally, not published
+/docs/*
+!/docs/architecture.md
+!/docs/integration_guide.md
+/report/literature_review.md

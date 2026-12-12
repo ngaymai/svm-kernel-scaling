@@ -55,7 +55,7 @@ def test_random_split_requires_test_size():
 
 
 def test_known_split_rejects_test_size():
-    with pytest.raises(ValueError, match="test chuẩn"):
+    with pytest.raises(ValueError, match="standard test set"):
         SplitSpec.from_config(
             {
                 "name": "fashion_mnist",
@@ -84,7 +84,7 @@ def test_random_split_sizes_and_disjoint(toy_root):
     assert len(idx["val"]) == 500
     assert len(idx["pool"]) == 2000
     allidx = np.concatenate(list(idx.values()))
-    assert len(np.unique(allidx)) == 3000  # không trùng, không sót
+    assert len(np.unique(allidx)) == 3000  # no duplicates, nothing missing
 
 
 def test_parts_are_stratified(toy_root):
@@ -149,7 +149,7 @@ def test_bad_part_name(toy_root):
 
 @pytest.fixture
 def fake_known(monkeypatch):
-    """Dataset giả có test chuẩn, thay cho Fashion-MNIST để không phải tải mạng."""
+    """A fake dataset with a standard test set, standing in for Fashion-MNIST without a download."""
     rng = np.random.default_rng(0)
     X_tr = rng.normal(size=(1000, 4)).astype(np.float32)
     y_tr = rng.integers(0, 4, size=1000)
@@ -184,7 +184,7 @@ def test_encode_labels_shared_mapping():
 
 
 def test_unknown_dataset(tmp_path):
-    with pytest.raises(KeyError, match="chưa được đăng ký"):
+    with pytest.raises(KeyError, match="not registered"):
         datasets.load_raw("imagenet", tmp_path)
 
 

@@ -1,18 +1,19 @@
-"""Biểu đồ cho báo cáo (playbook §9). Chỉ đọc kết quả, không train.
+"""Report figures. Reads results only; never trains.
 
     python -m svmscale.analysis.plots --protocol scaling --dataset covtype
     python -m svmscale.analysis.plots --root results_local --protocol quick --dataset covtype \
         --include-default
 
-Mỗi hàm ``plot_*`` nhận DataFrame (từ ``load.load_results``) và trả ``Figure``; phần CLI chỉ gọi
-các hàm đó rồi lưu file vào ``<root>/figures/<protocol>/<dataset>/``, kèm ``summary.csv`` là bảng
-số liệu của mọi hình.
+Each ``plot_*`` function takes a DataFrame (from ``load.load_results``) and returns a
+``Figure``; the CLI calls them and saves files to ``<root>/figures/<protocol>/<dataset>/``, plus
+``summary.csv`` with the numbers behind every figure.
 
-Quy ước hình (thống nhất trong toàn báo cáo):
-- Mỗi mô hình một màu và một kiểu marker **cố định** (``MODEL_STYLE``), không đổi theo hình hay
-  theo số mô hình có mặt. Marker là mã hóa thứ hai, để không phân biệt chỉ bằng màu.
-- Không có hình hai trục y; hai đại lượng khác thang đo thì là hai hình.
-- Kết quả chưa tune (khi bật ``--include-default``) vẽ nét đứt, nhãn ghi "(chưa tune)".
+Figure conventions (consistent across the report):
+- Each model has a **fixed** colour and marker (``MODEL_STYLE``) that does not change between
+  figures or with the number of models shown. The marker is a second encoding, so models are
+  never told apart by colour alone.
+- No dual y-axes; quantities on different scales get separate figures.
+- Untuned results (with ``--include-default``) are dashed and labelled "(untuned)".
 """
 
 from __future__ import annotations
@@ -41,12 +42,12 @@ from svmscale.utils.logging import get_logger, setup_logging  # noqa: E402
 
 log = get_logger("svmscale.analysis.plots")
 
-# Bảng màu phân loại đã kiểm tra (độ sáng, chroma, tách biệt khi mù màu); thứ tự cố định.
+# Validated categorical palette (lightness, chroma, colour-blind separation); fixed order.
 INK = "#191919"
 INK_2 = "#666666"
 GRID = "#e7e7e7"
 AXIS = "#c2c2c2"
-EXTRA_COLORS = ["#6a4ce2", "#ec4647"]  # slot 7, 8 cho mô hình mới (vd của Long)
+EXTRA_COLORS = ["#6a4ce2", "#ec4647"]  # slots 7 and 8 for new models
 FALLBACK = "#8a8a8a"
 
 MODEL_STYLE: dict[str, dict[str, str]] = {
@@ -63,13 +64,13 @@ METRIC_LABEL = {
     "acc": "Accuracy",
     "macro_f1": "Macro-F1",
     "balanced_acc": "Balanced accuracy",
-    "t_fit_s": "Thời gian huấn luyện (s)",
-    "t_pred_s": "Thời gian dự đoán trên tập test (s)",
-    "peak_mem_mb": "Bộ nhớ đỉnh (MB)",
-    "n_sv": "Số support vector",
+    "t_fit_s": "Training time (s)",
+    "t_pred_s": "Prediction time on the test set (s)",
+    "peak_mem_mb": "Peak memory (MB)",
+    "n_sv": "Number of support vectors",
 }
 
-_TIMEOUT_RE = re.compile(r"fit quá (\d+(?:\.\d+)?) s")
+_TIMEOUT_RE = re.compile(r"fit exceeded (\d+(?:\.\d+)?) s")
 
 
 def style_for(model: str) -> dict[str, str]:
@@ -79,7 +80,7 @@ def style_for(model: str) -> dict[str, str]:
     i = extra.index(model) if model in extra else len(extra)
     color = EXTRA_COLORS[i] if i < len(EXTRA_COLORS) else FALLBACK
     if color == FALLBACK:
-        log.warning("Hết màu cố định cho '%s'; thêm vào MODEL_STYLE trong plots.py", model)
+        log.warning("No fixed colour left for '%s'; add it to MODEL_STYLE in plots.py", model)
     return {"color": color, "marker": "X", "label": model}
 
 
@@ -120,11 +121,11 @@ def _is_default(df: pd.DataFrame, model: str) -> bool:
 
 def _label(df: pd.DataFrame, model: str) -> str:
     base = style_for(model)["label"]
-    return f"{base} (chưa tune)" if _is_default(df, model) else base
+    return f"{base} (untuned)" if _is_default(df, model) else base
 
 
 def _legend(ax: plt.Axes) -> None:
-    """Chú giải đặt ngoài vùng vẽ, bên phải, để không bao giờ che dữ liệu."""
+    """Legend outside the plot area, on the right, so it never covers data."""
     if ax.get_legend_handles_labels()[0]:
         ax.legend(frameon=False, fontsize=8, labelcolor=INK, loc="upper left",
                   bbox_to_anchor=(1.01, 1.0), borderaxespad=0)  # fmt: skip
@@ -139,7 +140,7 @@ def _fmt_n(x: float, _pos: int | None = None) -> str:
 
 
 def _n_axis(ax: plt.Axes, df: pd.DataFrame) -> None:
-    """Trục n dạng log, vạch đặt đúng tại các n đã chạy, nhãn 1k / 50k / 511k."""
+    """Log n axis with ticks at the n values that were run, labelled 1k / 50k / 511k."""
     from matplotlib.ticker import FuncFormatter, NullLocator
 
     ax.set_xscale("log")
@@ -148,7 +149,7 @@ def _n_axis(ax: plt.Axes, df: pd.DataFrame) -> None:
         ax.set_xticks(ns)
         ax.xaxis.set_major_formatter(FuncFormatter(_fmt_n))
         ax.xaxis.set_minor_locator(NullLocator())
-    ax.set_xlabel("Số mẫu huấn luyện n")
+    ax.set_xlabel("Training samples n")
 
 
 def _timeout_s(df: pd.DataFrame) -> float | None:
@@ -182,12 +183,12 @@ def _lines(
     return s
 
 
-# --------------------------------------------------------------------------- các hình
+# --------------------------------------------------------------------------- figures
 
 
 def plot_metric_vs_n(df: pd.DataFrame, metric: str = "acc") -> Figure:
-    """F1: chất lượng theo n (trục x log), thanh sai số = độ lệch chuẩn qua các seed."""
-    fig, ax = _new_fig(f"{METRIC_LABEL.get(metric, metric)} theo số mẫu huấn luyện")
+    """F1: quality versus n (log x axis); error bars are the standard deviation over seeds."""
+    fig, ax = _new_fig(f"{METRIC_LABEL.get(metric, metric)} vs training samples")
     _lines(ax, df, metric)
     _n_axis(ax, df)
     ax.set_ylabel(METRIC_LABEL.get(metric, metric))
@@ -197,13 +198,13 @@ def plot_metric_vs_n(df: pd.DataFrame, metric: str = "acc") -> Figure:
 
 
 def _reference_slopes(ax: plt.Axes, s: pd.DataFrame) -> None:
-    """Đường tham chiếu ∝ n và ∝ n² để đọc bậc tăng trên trục log-log."""
+    """Reference lines proportional to n and n^2 for reading growth rates on log-log axes."""
     if s.empty:
         return
     n0, n1 = s["n_train"].min(), s["n_train"].max()
     if n1 <= n0:
         return
-    # đặt dưới mọi đường dữ liệu để chỉ dùng làm thước đo độ dốc, không cắt ngang dữ liệu
+    # placed below all data so they serve as slope guides without crossing the data
     y0 = s.loc[s["n_train"] == n0, "mean"].min() / 4
     xs = np.array([n0, n1], dtype=float)
     for power, text in ((1, "∝ n"), (2, "∝ n²")):
@@ -214,14 +215,14 @@ def _reference_slopes(ax: plt.Axes, s: pd.DataFrame) -> None:
 
 
 def plot_time_vs_n(df: pd.DataFrame, metric: str = "t_fit_s") -> Figure:
-    """F2: thời gian theo n (log-log), đường ∝ n và ∝ n², timeout đánh dấu ✕."""
-    fig, ax = _new_fig(f"{METRIC_LABEL.get(metric, metric)} theo n")
-    # t_fit vẫn đo được khi job chỉ quá giờ ở predict
+    """F2: time versus n (log-log), with n and n^2 guides; fit timeouts marked with an x."""
+    fig, ax = _new_fig(f"{METRIC_LABEL.get(metric, metric)} vs n")
+    # t_fit is still measured when only predict timed out
     s = _lines(ax, df, metric, ("ok", "timeout") if metric == "t_fit_s" else ("ok",))
     _reference_slopes(ax, s)
     t_out = _timeout_s(df)
     if t_out is not None and metric == "t_fit_s":
-        to = df[(df["status"] == "timeout") & df["t_fit_s"].isna()]  # chỉ fit quá giờ
+        to = df[(df["status"] == "timeout") & df["t_fit_s"].isna()]  # fit timeouts only
         for model in _ordered(to["model"].unique()):
             ns = to.loc[to["model"] == model, "n_train"].unique()
             ax.scatter(ns, np.full(len(ns), t_out), marker="x", s=60, linewidths=2,
@@ -238,13 +239,13 @@ def plot_time_vs_n(df: pd.DataFrame, metric: str = "t_fit_s") -> Figure:
 
 
 def plot_memory_vs_n(df: pd.DataFrame, ram_gb: float | None = None) -> Figure:
-    """F3: bộ nhớ đỉnh theo n (log-log), đường ngang tại RAM của máy."""
-    fig, ax = _new_fig("Bộ nhớ đỉnh theo n")
+    """F3: peak memory versus n (log-log), with a horizontal line at the machine's RAM."""
+    fig, ax = _new_fig("Peak memory vs n")
     s = _lines(ax, df, "peak_mem_mb")
     _reference_slopes(ax, s)
     if ram_gb:
         ax.axhline(ram_gb * 1024, color=INK_2, linewidth=1, linestyle="--")
-        ax.annotate(f"RAM máy {ram_gb:.0f} GB", (0, ram_gb * 1024),
+        ax.annotate(f"machine RAM {ram_gb:.0f} GB", (0, ram_gb * 1024),
                     xycoords=("axes fraction", "data"), color=INK_2, fontsize=8,
                     xytext=(4, -10), textcoords="offset points")  # fmt: skip
     _n_axis(ax, df)
@@ -256,7 +257,7 @@ def plot_memory_vs_n(df: pd.DataFrame, ram_gb: float | None = None) -> Figure:
 
 
 def pareto_front(points: pd.DataFrame, x: str = "t_fit_s", y: str = "acc") -> pd.DataFrame:
-    """Các điểm không bị điểm nào khác vừa nhanh hơn (hoặc bằng) vừa chính xác hơn trội hơn."""
+    """Points not dominated by any other point that is both at least as fast and more accurate."""
     p = points.sort_values([x, y], ascending=[True, False])
     best = -np.inf
     keep = []
@@ -268,10 +269,10 @@ def pareto_front(points: pd.DataFrame, x: str = "t_fit_s", y: str = "acc") -> pd
 
 
 def plot_pareto(df: pd.DataFrame, metric: str = "acc") -> Figure:
-    """F4: chất lượng theo thời gian huấn luyện, mọi điểm (mô hình, n), nối đường bao Pareto."""
+    """F4: quality versus training time for every (model, n), with the Pareto front."""
     ok = df[df["status"] == "ok"]
     pts = ok.groupby(["model", "n_train"])[[metric, "t_fit_s"]].mean().reset_index()
-    fig, ax = _new_fig(f"{METRIC_LABEL.get(metric, metric)} theo thời gian huấn luyện")
+    fig, ax = _new_fig(f"{METRIC_LABEL.get(metric, metric)} vs training time")
     for model in _ordered(pts["model"].unique()):
         d = pts[pts["model"] == model]
         st = style_for(model)
@@ -280,7 +281,7 @@ def plot_pareto(df: pd.DataFrame, metric: str = "acc") -> Figure:
     if not pts.empty:
         front = pareto_front(pts, "t_fit_s", metric)
         ax.step(front["t_fit_s"], front[metric], where="post", color=INK, linewidth=1,
-                zorder=2, label="Đường bao Pareto")  # fmt: skip
+                zorder=2, label="Pareto front")  # fmt: skip
     ax.set_xscale("log")
     ax.set_xlabel(METRIC_LABEL["t_fit_s"])
     ax.set_ylabel(METRIC_LABEL.get(metric, metric))
@@ -290,8 +291,8 @@ def plot_pareto(df: pd.DataFrame, metric: str = "acc") -> Figure:
 
 
 def plot_n_sv_vs_n(df: pd.DataFrame) -> Figure:
-    """F7 (phần 2): số support vector của SVC theo n; giải thích chi phí dự đoán O(#SV·d)."""
-    fig, ax = _new_fig("Số support vector theo n")
+    """F7 (part 2): SVC support vectors versus n; explains the O(#SV * d) prediction cost."""
+    fig, ax = _new_fig("Support vectors vs n")
     has = df[df["n_sv"].notna()]
     _lines(ax, has, "n_sv")
     if not has.empty:
@@ -322,7 +323,7 @@ SUMMARY_METRICS = ["acc", "macro_f1", "balanced_acc", "t_fit_s", "t_pred_s", "pe
 
 
 def summary_table(df: pd.DataFrame) -> pd.DataFrame:
-    """Bảng số liệu của mọi hình: mean và std theo (mô hình, n), cộng số job theo trạng thái."""
+    """Numbers behind every figure: mean and std per (model, n), plus job counts by status."""
     parts = []
     for m in SUMMARY_METRICS:
         s = summarize(df, m).rename(columns={"mean": f"{m}_mean", "std": f"{m}_std"})
@@ -346,15 +347,13 @@ def save_figure(fig: Figure, out_dir: Path, name: str, formats: Sequence[str]) -
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Vẽ biểu đồ từ kết quả đã chạy.")
-    ap.add_argument("--root", default="results", help="thư mục kết quả (mặc định: results)")
+    ap = argparse.ArgumentParser(description="Plot figures from finished results.")
+    ap.add_argument("--root", default="results", help="results directory (default: results)")
     ap.add_argument("--protocol", default="scaling")
     ap.add_argument("--dataset", required=True)
-    ap.add_argument(
-        "--out", help="thư mục ghi hình (mặc định: <root>/figures/<protocol>/<dataset>)"
-    )
+    ap.add_argument("--out", help="output directory (default: <root>/figures/<protocol>/<dataset>)")
     ap.add_argument("--formats", nargs="+", default=["png", "pdf"])
-    ap.add_argument("--include-default", action="store_true", help="vẽ cả kết quả chưa tune")
+    ap.add_argument("--include-default", action="store_true", help="also plot untuned results")
     ap.add_argument("--allow-mixed-hosts", action="store_true")
     args = ap.parse_args(argv)
     setup_logging("INFO")
@@ -367,16 +366,16 @@ def main(argv: list[str] | None = None) -> int:
         allow_mixed_hosts=args.allow_mixed_hosts,
     )
     if df.empty or not (df["status"] == "ok").any():
-        log.error("Không có kết quả ok để vẽ (thử --include-default nếu chưa tune).")
+        log.error("No ok results to plot (try --include-default if nothing is tuned yet).")
         return 1
     out = Path(args.out) if args.out else Path(args.root) / "figures" / args.protocol / args.dataset
     ram = machine_ram_gb(df, args.root)
     for name, make in FIGURES.items():
         for p in save_figure(make(df, ram), out, name, args.formats):
-            log.info("Đã ghi %s", p)
+            log.info("Wrote %s", p)
     table = summary_table(df)
     table.to_csv(out / "summary.csv", index=False)
-    log.info("Đã ghi %s", out / "summary.csv")
+    log.info("Wrote %s", out / "summary.csv")
     return 0
 
 

@@ -1,11 +1,11 @@
 # @package _global_
-# (dòng trên phải là dòng đầu tiên của file, Hydra cần nó)
-# Mẫu file tham số đã tune. Copy thành configs/experiment/<dataset>_<model>.yaml.
-# Hướng dẫn: integration_guide.md, kịch bản B.
+# (the line above must be the first line of the file; Hydra requires it)
+# Template for tuned parameters. Copy to configs/experiment/<dataset>_<model>.yaml.
+# Guide: docs/integration_guide.md, scenario B.
 defaults:
-  - override /dataset: covtype   # tên file trong configs/dataset/
-  - override /model: rbf_svm     # tên file trong configs/model/
+  - override /dataset: covtype   # file name in configs/dataset/
+  - override /model: rbf_svm     # file name in configs/model/
 model:
-  params_status: tuned           # BẮT BUỘC: thiếu thì kết quả bị ẩn khỏi biểu đồ báo cáo
-  hparams:                       # chỉ ghi tham số đã tune; tên phải có trong hparams của model config
+  params_status: tuned           # REQUIRED: without it the results are hidden from report figures
+  hparams:                       # tuned parameters only; names must exist in the model config hparams
     C: 8.0

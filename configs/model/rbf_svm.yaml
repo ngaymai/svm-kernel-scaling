@@ -1,12 +1,12 @@
-# SVM kernel RBF chính xác (libsvm, SMO). γ lấy từ dataset để mọi mô hình kernel dùng chung.
-# cache_size và tol cố định và được báo cáo vì ảnh hưởng mạnh tới thời gian (LIBSVM, playbook §3).
+# Exact RBF-kernel SVM (libsvm, SMO). gamma comes from the dataset, shared by all kernel models.
+# cache_size and tol are fixed and reported because they strongly affect run time (LIBSVM).
 name: rbf_svm
 params_status: default
 hparams:
   C: 1.0
 search_space:
   C: "2^[-5:15:2]"
-  gamma: "gamma* x 2^[-4:4:1]"   # γ tune ở mức dataset (configs/dataset/<ds>.yaml)
+  gamma: "gamma* x 2^[-4:4:1]"   # gamma is tuned at the dataset level (configs/dataset/<ds>.yaml)
 steps:
   - _target_: sklearn.svm.SVC
     kernel: rbf
@@ -14,4 +14,4 @@ steps:
     gamma: ${dataset.gamma}
     cache_size: 1000
     tol: 1.0e-3
-    probability: false        # true sẽ chạy thêm 5-fold CV bên trong, làm sai thời gian đo
+    probability: false        # true runs an internal 5-fold CV and distorts the timing

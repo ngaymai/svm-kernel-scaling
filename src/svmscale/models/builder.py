@@ -1,15 +1,15 @@
-"""Dựng mô hình từ config.
+"""Build models from configs.
 
-Một mô hình là danh sách các bước; mỗi bước là một dict có ``_target_`` (đường dẫn class) và
-các tham số. Bước tiền xử lý (``preprocess.steps``) đứng trước bước mô hình (``model.steps``),
-tất cả ghép thành một ``sklearn.pipeline.Pipeline``.
+A model is a list of steps; each step is a dict with ``_target_`` (class path) and parameters.
+Preprocessing steps (``preprocess.steps``) come before model steps (``model.steps``); together
+they form one ``sklearn.pipeline.Pipeline``.
 
-Ba hàm công khai:
-- ``build_pipeline``: dựng Pipeline, gán ``random_state = seed`` cho bước nào có tham số đó.
-- ``validate``: dựng thử, không fit, trả về danh sách ``Issue`` dễ đọc.
-- ``source_hash``: hash code của các class tự viết trong repo mà config dùng tới.
+Public functions:
+- ``build_pipeline``: build the Pipeline and set ``random_state = seed`` wherever it exists.
+- ``validate``: build without fitting and return readable ``Issue`` objects.
+- ``source_hash``: hash of the repo's custom classes that the config uses.
 
-Hợp đồng của class tự viết: ``docs/integration_guide.md``, kịch bản C.
+Contract for custom classes: ``docs/integration_guide.md``, scenario C.
 """
 
 from __future__ import annotations
@@ -39,23 +39,23 @@ SCALER_CLASSES = {
 }
 
 
-# --------------------------------------------------------------------------- tiện ích
+# --------------------------------------------------------------------------- helpers
 
 
 def locate(path: str) -> type:
-    """Import class theo đường dẫn ``gói.module.Class``."""
+    """Import a class from its ``package.module.Class`` path."""
     module_path, _, name = path.rpartition(".")
     if not module_path:
-        raise ImportError(f"'{path}' không phải đường dẫn đầy đủ dạng gói.module.Class")
+        raise ImportError(f"'{path}' is not a full package.module.Class path")
     module = importlib.import_module(module_path)
     try:
         return getattr(module, name)
     except AttributeError as e:
-        raise ImportError(f"Module '{module_path}' không có '{name}'") from e
+        raise ImportError(f"Module '{module_path}' has no '{name}'") from e
 
 
 def _init_params(cls: type) -> tuple[set[str], bool]:
-    """Tên tham số của ``__init__`` và việc có nhận ``**kwargs`` hay không."""
+    """Parameter names of ``__init__`` and whether it accepts ``**kwargs``."""
     sig = inspect.signature(cls.__init__)
     names = {n for n in sig.parameters if n != "self"}
     var_kw = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
@@ -63,7 +63,7 @@ def _init_params(cls: type) -> tuple[set[str], bool]:
 
 
 def _instantiate(spec: Any) -> Any:
-    """Dựng đệ quy: dict có ``_target_`` thành object, list/tuple/dict thường giữ cấu trúc."""
+    """Build recursively: dicts with ``_target_`` become objects; other containers keep shape."""
     if isinstance(spec, Mapping):
         if TARGET in spec:
             cls = locate(spec[TARGET])
@@ -72,7 +72,7 @@ def _instantiate(spec: Any) -> Any:
         return {k: _instantiate(v) for k, v in spec.items()}
     if isinstance(spec, (list, tuple)):
         items = [_instantiate(v) for v in spec]
-        # ColumnTransformer cần các phần tử (tên, bộ biến đổi, cột) là tuple
+        # ColumnTransformer needs (name, transformer, columns) items as tuples
         return tuple(items) if isinstance(spec, tuple) else items
     return spec
 
@@ -87,7 +87,7 @@ def _step_name(est: Any, used: set[str]) -> str:
 
 
 def _set_random_state(est: Any, seed: int) -> None:
-    """Gán ``random_state = seed`` cho estimator và các estimator lồng bên trong (nếu có)."""
+    """Set ``random_state = seed`` on the estimator and any nested estimators."""
     if not hasattr(est, "get_params"):
         return
     params = est.get_params(deep=True)
@@ -96,7 +96,7 @@ def _set_random_state(est: Any, seed: int) -> None:
         est.set_params(**updates)
 
 
-# --------------------------------------------------------------------------- dựng pipeline
+# --------------------------------------------------------------------------- pipeline
 
 
 def build_pipeline(
@@ -104,16 +104,16 @@ def build_pipeline(
     model_steps: Sequence[Mapping[str, Any]],
     seed: int,
 ) -> Any:
-    """Dựng ``Pipeline`` từ các bước, gán ``random_state = seed`` ở mọi chỗ có tham số này.
+    """Build a ``Pipeline`` from the steps, setting ``random_state = seed`` wherever it exists.
 
-    Seed của thí nghiệm điều khiển mọi nguồn ngẫu nhiên của mô hình (ω của RFF, điểm mốc của
-    Nyström, trọng số khởi tạo của MLP), playbook §2.4. Vì vậy ``random_state`` trong config,
-    nếu có, cũng bị ghi đè; ``validate`` cảnh báo trường hợp này.
+    The experiment seed controls every source of model randomness (RFF frequencies, Nystroem
+    landmarks, MLP initial weights). A ``random_state`` in the config is therefore overridden;
+    ``validate`` warns about it.
     """
     from sklearn.pipeline import Pipeline
 
     if not model_steps:
-        raise ValueError("model.steps rỗng: cần ít nhất một bước có predict")
+        raise ValueError("model.steps is empty: at least one step with predict is required")
     used: set[str] = set()
     named = []
     for spec in [*preprocess_steps, *model_steps]:
@@ -123,7 +123,7 @@ def build_pipeline(
     return Pipeline(named)
 
 
-# --------------------------------------------------------------------------- kiểm tra
+# --------------------------------------------------------------------------- validation
 
 
 def _check_step(spec: Any, where: str, *, is_last: bool, in_model: bool) -> list[Issue]:
@@ -133,8 +133,8 @@ def _check_step(spec: Any, where: str, *, is_last: bool, in_model: bool) -> list
             Issue(
                 "error",
                 where,
-                "mỗi bước phải là một dict có khóa _target_",
-                "ví dụ: - _target_: sklearn.svm.SVC",
+                "each step must be a dict with a _target_ key",
+                "e.g. - _target_: sklearn.svm.SVC",
             )
         ]
     target = spec[TARGET]
@@ -142,8 +142,8 @@ def _check_step(spec: Any, where: str, *, is_last: bool, in_model: bool) -> list
     try:
         cls = locate(target)
     except ImportError as e:
-        hint = "kiểm tra chính tả; class tự viết phải nằm trong src/svmscale/models/<file>.py"
-        return [Issue("error", where, f"không import được: {e}", hint)]
+        hint = "check the spelling; custom classes live in src/svmscale/models/<file>.py"
+        return [Issue("error", where, f"cannot import: {e}", hint)]
 
     names, var_kw = _init_params(cls)
     for key, value in spec.items():
@@ -151,18 +151,18 @@ def _check_step(spec: Any, where: str, *, is_last: bool, in_model: bool) -> list
             continue
         if not var_kw and key not in names:
             close = difflib.get_close_matches(key, sorted(names), n=1)
-            hint = f"có phải ý bạn là '{close[0]}'?" if close else ""
+            hint = f"did you mean '{close[0]}'?" if close else ""
             valid = ", ".join(sorted(names))
             issues.append(
-                Issue("error", where, f"tham số '{key}' không tồn tại", hint or f"hợp lệ: {valid}")
+                Issue("error", where, f"unknown parameter '{key}'", hint or f"valid: {valid}")
             )
         if key == "gamma" and value is None:
             issues.append(
                 Issue(
                     "error",
                     where,
-                    "gamma đang là null",
-                    "điền gamma trong configs/dataset/<dataset>.yaml",
+                    "gamma is null",
+                    "set gamma in configs/dataset/<dataset>.yaml",
                 )
             )
         if key == "random_state":
@@ -170,8 +170,8 @@ def _check_step(spec: Any, where: str, *, is_last: bool, in_model: bool) -> list
                 Issue(
                     "warning",
                     where,
-                    "random_state trong config sẽ bị ghi đè bằng seed của thí nghiệm",
-                    "bỏ random_state khỏi config",
+                    "random_state in the config is overridden by the experiment seed",
+                    "remove random_state from the config",
                 )
             )
     if "seed" in names and "random_state" not in names:
@@ -179,9 +179,9 @@ def _check_step(spec: Any, where: str, *, is_last: bool, in_model: bool) -> list
             Issue(
                 "warning",
                 where,
-                "class có tham số 'seed' nhưng không có 'random_state': runner không gán "
-                "được seed, mọi seed sẽ cho cùng kết quả",
-                "đổi tên tham số thành random_state",
+                "class has a 'seed' parameter but no 'random_state': the runner cannot set "
+                "the seed, so every seed gives the same result",
+                "rename the parameter to random_state",
             )
         )
     if in_model and cls.__name__ in SCALER_CLASSES:
@@ -189,8 +189,8 @@ def _check_step(spec: Any, where: str, *, is_last: bool, in_model: bool) -> list
             Issue(
                 "warning",
                 where,
-                "bước chuẩn hóa nằm trong model.steps",
-                "chuẩn hóa thuộc nhóm preprocess; ablation chuẩn hóa sẽ sai nếu để ở đây",
+                "scaling step inside model.steps",
+                "scaling belongs to the preprocess group; the scaling ablation breaks otherwise",
             )
         )
 
@@ -201,24 +201,24 @@ def _check_step(spec: Any, where: str, *, is_last: bool, in_model: bool) -> list
             Issue(
                 "error",
                 where,
-                "class không kế thừa sklearn.base.BaseEstimator",
-                "xem hợp đồng class trong docs/integration_guide.md, kịch bản C",
+                "class does not inherit from sklearn.base.BaseEstimator",
+                "see the class contract in docs/integration_guide.md, scenario C",
             )
         )
     elif is_last and not hasattr(cls, "predict"):
-        issues.append(Issue("error", where, "bước cuối phải có predict(X)"))
+        issues.append(Issue("error", where, "the last step must have predict(X)"))
     elif not is_last and not (hasattr(cls, "transform") or hasattr(cls, "fit_transform")):
-        issues.append(Issue("error", where, "bước giữa phải có transform(X)"))
+        issues.append(Issue("error", where, "intermediate steps must have transform(X)"))
     return issues
 
 
 def validate(cfg: Mapping[str, Any]) -> list[Issue]:
-    """Kiểm tra phần ``preprocess`` và ``model`` của config đã giải. Không fit gì cả."""
+    """Validate the ``preprocess`` and ``model`` parts of a resolved config. Fits nothing."""
     issues: list[Issue] = []
     pre = list(cfg.get("preprocess", {}).get("steps") or [])
     steps = list(cfg.get("model", {}).get("steps") or [])
     if not steps:
-        return [Issue("error", "model.steps", "rỗng", "cần ít nhất một bước có predict")]
+        return [Issue("error", "model.steps", "empty", "add at least one step with predict")]
 
     for i, s in enumerate(pre):
         issues += _check_step(s, f"preprocess.steps[{i}]", is_last=False, in_model=False)
@@ -229,24 +229,24 @@ def validate(cfg: Mapping[str, Any]) -> list[Issue]:
 
     try:
         pipe = build_pipeline(pre, steps, seed=0)
-    except Exception as e:  # dựng thử thất bại vì lý do khác (giá trị sai kiểu, ...)
-        return [*issues, Issue("error", "model", f"không dựng được pipeline: {e!r}")]
+    except Exception as e:  # building failed for another reason (wrong value type, ...)
+        return [*issues, Issue("error", "model", f"cannot build the pipeline: {e!r}")]
 
     for name, est in pipe.steps:
-        # Kiểm tra giá trị như lúc fit. Chỉ class khai _parameter_constraints (class của sklearn)
-        # mới kiểm tra được; class tự viết kế thừa BaseEstimator có _validate_params nhưng không
-        # có ràng buộc, gọi vào sẽ báo lỗi giả.
+        # Validate values as fit would. Only classes that declare _parameter_constraints
+        # (sklearn's) can be checked; custom BaseEstimator subclasses inherit _validate_params
+        # without constraints, and calling it would raise a false error.
         check = getattr(est, "_validate_params", None)
         if check is None or not hasattr(type(est), "_parameter_constraints"):
             continue
         try:
             check()
         except Exception as e:
-            issues.append(Issue("error", f"bước '{name}'", f"giá trị tham số không hợp lệ: {e}"))
+            issues.append(Issue("error", f"step '{name}'", f"invalid parameter value: {e}"))
     return issues
 
 
-# --------------------------------------------------------------------------- hash code
+# --------------------------------------------------------------------------- source hash
 
 
 def _targets(spec: Any) -> list[str]:
@@ -261,10 +261,10 @@ def _targets(spec: Any) -> list[str]:
 
 
 def source_hash(*step_lists: Sequence[Mapping[str, Any]]) -> str:
-    """Hash file mã nguồn của các class thuộc package ``svmscale`` mà các bước dùng tới.
+    """Hash of the source files of ``svmscale`` classes used by the steps.
 
-    Chỉ dùng class của thư viện (sklearn, ...) thì trả về chuỗi rỗng. Sửa code class tự viết
-    thì hash đổi, nên runner biết phải chạy lại các job liên quan.
+    Returns an empty string when only library classes (sklearn, ...) are used. Editing a custom
+    class changes the hash, so the runner knows to rerun the affected jobs.
     """
     files: set[Path] = set()
     for target in _targets(list(step_lists)):

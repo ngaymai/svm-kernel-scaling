@@ -58,12 +58,12 @@ def test_reopen_reads_existing_rows(store):
 def test_schema_mismatch_is_refused(tmp_path):
     path = tmp_path / "old.csv"
     path.write_text("key,status,acc\na,ok,0.5\n", encoding="utf-8")
-    with pytest.raises(SchemaMismatchError, match="thiếu"):
+    with pytest.raises(SchemaMismatchError, match="missing"):
         ResultStore(path)
 
 
 def test_values_with_commas_and_newlines_roundtrip(store):
-    msg = "ValueError: a, b\ndòng 2"
+    msg = "ValueError: a, b\nline 2"
     store.append({"key": "a", "status": "error", "error": msg})
     assert store.rows()[0]["error"] == msg
 
@@ -81,7 +81,7 @@ def test_snapshot_contents():
     assert snap["ram_gb"] > 0
     assert snap["packages"]["scikit-learn"]
     assert isinstance(snap["blas"], list)
-    json.dumps(snap)  # phải ghi được ra JSON
+    json.dumps(snap)  # must be JSON-serialisable
 
 
 def test_snapshot_file_is_reused(tmp_path):

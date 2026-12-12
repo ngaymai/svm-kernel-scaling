@@ -1,13 +1,13 @@
-"""Ghi kết quả: mỗi job một dòng CSV, chỉ ghi nối (append-only).
+"""Results store: one CSV row per job, append-only.
 
-Vị trí: ``<paths.results>/<protocol>/<dataset>/<model>.csv``. Mỗi mô hình một file nên hai người
-chạy hai mô hình khác nhau không bao giờ sửa chung một file.
+Location: ``<paths.results>/<protocol>/<dataset>/<model>.csv``. One file per model, so two people
+running different models never edit the same file.
 
-Chỉ **tiến trình chính** (executor) ghi file; các tiến trình con trả kết quả qua hàng đợi.
-Mỗi dòng được flush và ``fsync`` ngay, nên máy tắt giữa chừng chỉ mất job đang chạy.
+Only the **main process** (executor) writes; child processes send results back through a pipe.
+Each row is flushed and ``fsync``-ed immediately, so a crash loses only the running jobs.
 
-Cột cố định trong ``SCHEMA`` (giải thích ở playbook §8). Đổi schema thì file cũ phải được
-chuyển đổi, ``ResultStore`` sẽ từ chối ghi vào file có header khác.
+Columns are fixed in ``SCHEMA``. If the schema changes, old files must be migrated;
+``ResultStore`` refuses to append to a file with a different header.
 """
 
 from __future__ import annotations
@@ -21,29 +21,29 @@ from typing import Any
 import numpy as np
 
 SCHEMA: list[str] = [
-    # định danh job
-    "key",  # hash(config_hash, src_hash, n_train, seed): khóa bỏ qua job đã chạy
+    # job identity
+    "key",  # hash(config_hash, src_hash, n_train, seed): skip key for finished jobs
     "protocol",
     "dataset",
     "model",
     "params_status",  # default | tuned
-    "config_hash",  # hash phần dataset + preprocess + model đã giải
-    "src_hash",  # hash code mô hình tự viết ("" nếu chỉ dùng thư viện)
+    "config_hash",  # hash of the resolved dataset + preprocess + model
+    "src_hash",  # hash of custom model code ("" for library models only)
     "preprocess",
     "n_train",
     "seed",
-    # tham số chính, chép ra để lọc và vẽ cho tiện
+    # main parameters, copied out for filtering and plotting
     "D_or_m",
     "C",
     "gamma",
-    # kết quả
+    # results
     "status",  # ok | timeout | skipped | skipped_oom_budget | error | pretrained
-    "error",  # thông điệp lỗi rút gọn khi status=error
+    "error",  # shortened error message when status is not ok
     "acc",
     "macro_f1",
     "balanced_acc",
     "t_fit_s",
-    "t_fit_reported_s",  # chỉ khi status=pretrained
+    "t_fit_reported_s",  # only when status=pretrained
     "t_fit_cpu_s",
     "t_pred_s",
     "peak_mem_mb",
@@ -53,9 +53,9 @@ SCHEMA: list[str] = [
     "model_bytes",
     "n_iter",
     "converged",
-    "kernel_err_fro",  # chỉ thí nghiệm E2
+    "kernel_err_fro",  # experiment E2 only
     "kernel_err_max",
-    # môi trường
+    # environment
     "host",
     "n_workers",
     "git_commit",
@@ -64,12 +64,12 @@ SCHEMA: list[str] = [
 ]
 
 DONE_STATUSES = frozenset({"ok", "timeout", "skipped", "skipped_oom_budget", "pretrained"})
-"""Job có status thuộc nhóm này được coi là đã xong và không chạy lại.
-``error`` không thuộc nhóm này: chạy lại sẽ thử lại job lỗi."""
+"""Jobs with one of these statuses count as finished and are not rerun.
+``error`` is not included: running again retries failed jobs."""
 
 
 class SchemaMismatchError(RuntimeError):
-    """File CSV có sẵn mang header khác ``SCHEMA``."""
+    """An existing CSV file has a header different from ``SCHEMA``."""
 
 
 def result_path(root: str | Path, protocol: str, dataset: str, model: str) -> Path:
@@ -79,7 +79,7 @@ def result_path(root: str | Path, protocol: str, dataset: str, model: str) -> Pa
 def preds_path(
     root: str | Path, protocol: str, dataset: str, model: str, n_train: int, seed: int
 ) -> Path:
-    """Nơi lưu dự đoán trên tập test của một job (dùng cho McNemar mà không phải train lại)."""
+    """Where a job's test predictions are saved (for McNemar tests without retraining)."""
     return Path(root) / "preds" / protocol / dataset / f"{model}_n{n_train}_s{seed}.npy"
 
 
@@ -102,7 +102,7 @@ def _fmt(v: Any) -> str:
 
 
 class ResultStore:
-    """Một file CSV kết quả."""
+    """One results CSV file."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -112,9 +112,9 @@ class ResultStore:
                 missing = [c for c in SCHEMA if c not in header]
                 extra = [c for c in header if c not in SCHEMA]
                 raise SchemaMismatchError(
-                    f"{self.path} có header khác SCHEMA hiện tại "
-                    f"(thiếu {missing}, thừa {extra}). Chuyển file cũ sang schema mới "
-                    "hoặc ghi kết quả mới vào thư mục khác."
+                    f"{self.path} has a header that differs from the current SCHEMA "
+                    f"(missing {missing}, extra {extra}). Migrate the old file to the new "
+                    "schema or write new results to another directory."
                 )
 
     def _read_header(self) -> list[str]:
@@ -128,7 +128,7 @@ class ResultStore:
             return list(csv.DictReader(f))
 
     def done_keys(self) -> set[str]:
-        """Khóa của các job đã xong (status thuộc ``DONE_STATUSES``)."""
+        """Keys of finished jobs (status in ``DONE_STATUSES``)."""
         return {r["key"] for r in self.rows() if r.get("status") in DONE_STATUSES}
 
     def hosts(self) -> set[str]:
@@ -137,10 +137,10 @@ class ResultStore:
     def append(self, row: Mapping[str, Any]) -> None:
         unknown = sorted(set(row) - set(SCHEMA))
         if unknown:
-            raise KeyError(f"Cột không có trong SCHEMA: {unknown}")
+            raise KeyError(f"Columns not in SCHEMA: {unknown}")
         for required in ("key", "status"):
             if not row.get(required):
-                raise ValueError(f"Thiếu cột bắt buộc '{required}'")
+                raise ValueError(f"Missing required column '{required}'")
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
         new_file = not self.path.exists() or self.path.stat().st_size == 0

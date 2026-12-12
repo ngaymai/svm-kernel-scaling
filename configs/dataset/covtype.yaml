@@ -1,5 +1,5 @@
-# Covertype (UCI, qua sklearn.datasets.fetch_covtype): 581 012 mẫu, 54 đặc trưng, 7 lớp.
-# Không có split chuẩn nên tự chia ngẫu nhiên, stratified, với split_seed cố định.
+# Covertype (UCI, via sklearn.datasets.fetch_covtype): 581,012 samples, 54 features, 7 classes.
+# No standard split: random stratified split with a fixed split_seed.
 name: covtype
 split_type: random
 split_seed: 0
@@ -7,8 +7,8 @@ test_size: 50000
 val_size: 20000
 n_features: 54
 n_classes: 7
-# γ* chung cho mọi mô hình kernel (SVC, RFF, Nyström): tune SVC trên val, n=10k, lưới
-# C 2^[-1:11:2] × γ (1/54)·2^[-2:6:2]; tốt nhất C=32, γ=4/54, val acc 0.7864
+# Shared gamma* for every kernel model (SVC, RFF, Nystroem): SVC tuned on val, n=10k, grid
+# C 2^[-1:11:2] x gamma (1/54)*2^[-2:6:2]; best C=32, gamma=4/54, val acc 0.7864
 # (results/tables/tuning/covtype/best.csv, figures/tuning/covtype/tune_rbf_svm.pdf).
-gamma: 0.07407407407407407   # = 4/54 = 4 × γ mặc định (1/54)
+gamma: 0.07407407407407407   # = 4/54 = 4 x the default gamma (1/54)
 gamma_status: tuned          # default | tuned

@@ -1,4 +1,4 @@
-"""Tầng dữ liệu: tải dữ liệu thô, chia test/val/pool cố định, lấy tập con theo (n, seed).
+"""Data layer: download raw data, fixed test/val/pool split, subsets by (n, seed).
 
-Không import experiment, models hay tracking.
+Does not import experiment, models or tracking.
 """

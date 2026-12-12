@@ -1,4 +1,4 @@
-# Ablation E5, chỉ dùng cho Covertype: chuẩn hóa 10 cột liên tục, giữ nguyên 44 cột nhị phân.
+# Ablation E5, Covertype only: standardise the 10 continuous columns, keep the 44 binary ones.
 name: standard_continuous
 steps:
   - _target_: sklearn.compose.ColumnTransformer

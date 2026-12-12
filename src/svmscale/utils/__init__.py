@@ -1,1 +1,1 @@
-"""Tiện ích dùng chung cho mọi tầng."""
+"""Shared utilities for all layers."""

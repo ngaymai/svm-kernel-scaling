@@ -1,13 +1,12 @@
-"""Đọc và lọc kết quả cho phân tích. Chỉ đọc CSV, không bao giờ train.
+"""Load and filter results for analysis. Reads CSVs only; never trains.
 
-Quy tắc lọc mặc định (mỗi lần lọc đều được ghi log để người đọc biết vì sao một mô hình vắng
-mặt trên biểu đồ):
-1. **Chỉ một máy cho mỗi thư mục** ``<protocol>/<dataset>/``: thời gian và bộ nhớ đo trên các máy
-   khác nhau không so được với nhau. Nhiều máy → ``MixedHostsError``.
-2. **Bỏ ``params_status=default``** (tham số chưa tune), trừ khi ``include_default=True``.
-3. **Mỗi mô hình chỉ giữ cấu hình mới nhất** (``config_hash`` của dòng mới nhất): khi tham số
-   được tune lại, kết quả cũ vẫn nằm trong CSV nhưng không lên biểu đồ.
-4. **Mỗi job chỉ giữ dòng mới nhất** (chạy lại với ``rerun=true`` sinh dòng trùng khóa).
+Default filters (each one is logged, so readers know why a model is missing from a figure):
+1. **One machine per directory** ``<protocol>/<dataset>/``: time and memory measured on
+   different machines are not comparable. Several machines -> ``MixedHostsError``.
+2. **Drop ``params_status=default``** (untuned parameters) unless ``include_default=True``.
+3. **Keep only the latest configuration per model** (``config_hash`` of the newest row): after
+   re-tuning, old results stay in the CSV but are not plotted.
+4. **Keep only the latest row per job** (``rerun=true`` appends rows with the same key).
 """
 
 from __future__ import annotations
@@ -48,7 +47,7 @@ NUMERIC = [
 
 
 class MixedHostsError(RuntimeError):
-    """Một thư mục kết quả chứa số liệu từ nhiều máy."""
+    """A results directory contains data from several machines."""
 
 
 def results_dir(root: str | Path, protocol: str, dataset: str) -> Path:
@@ -56,7 +55,7 @@ def results_dir(root: str | Path, protocol: str, dataset: str) -> Path:
 
 
 def read_raw(root: str | Path, protocol: str, dataset: str) -> pd.DataFrame:
-    """Mọi dòng của mọi CSV trong thư mục, chưa lọc. Thư mục trống → DataFrame rỗng."""
+    """Every row of every CSV in the directory, unfiltered. Empty directory -> empty DataFrame."""
     folder = results_dir(root, protocol, dataset)
     frames = [
         pd.read_csv(p, dtype=str, keep_default_na=False, na_values=[""])
@@ -83,24 +82,24 @@ def load_results(
     include_default: bool = False,
     allow_mixed_hosts: bool = False,
 ) -> pd.DataFrame:
-    """Kết quả đã lọc theo 4 quy tắc ở đầu module."""
+    """Results filtered by the four rules in the module docstring."""
     df = read_raw(root, protocol, dataset)
     if df.empty:
-        log.warning("Không có kết quả trong %s", results_dir(root, protocol, dataset))
+        log.warning("No results in %s", results_dir(root, protocol, dataset))
         return df
 
     hosts = sorted(df["host"].dropna().unique())
     if len(hosts) > 1 and not allow_mixed_hosts:
         raise MixedHostsError(
-            f"{results_dir(root, protocol, dataset)} có kết quả từ nhiều máy {hosts}. "
-            "Thời gian và bộ nhớ của các máy khác nhau không so được; tách thư mục kết quả "
-            "theo máy (paths.results trong configs/local/)."
+            f"{results_dir(root, protocol, dataset)} has results from several machines {hosts}. "
+            "Time and memory are not comparable across machines; use one results directory "
+            "per machine (paths.results in configs/local/)."
         )
 
     if not include_default:
         dropped = sorted(df.loc[df["params_status"] == "default", "model"].unique())
         if dropped:
-            log.info("Bỏ kết quả chưa tune (params_status=default): %s", dropped)
+            log.info("Dropping untuned results (params_status=default): %s", dropped)
         df = df[df["params_status"] != "default"]
 
     df = df.sort_values("timestamp")
@@ -108,7 +107,7 @@ def load_results(
     old = df["config_hash"] != df["model"].map(latest_cfg)
     if old.any():
         log.info(
-            "Bỏ %d dòng của cấu hình cũ (giữ cấu hình mới nhất của mỗi mô hình): %s",
+            "Dropping %d rows of older configurations (keeping the latest per model): %s",
             int(old.sum()),
             sorted(df.loc[old, "model"].unique()),
         )
@@ -118,10 +117,10 @@ def load_results(
 
 
 def summarize(df: pd.DataFrame, metric: str, statuses: tuple[str, ...] = ("ok",)) -> pd.DataFrame:
-    """Trung bình, độ lệch chuẩn, số seed của ``metric`` theo (mô hình, n).
+    """Mean, standard deviation and seed count of ``metric`` per (model, n).
 
-    Mặc định chỉ lấy job ok. Thời gian fit có thể lấy thêm ``timeout`` (job chỉ quá giờ ở
-    predict vẫn có ``t_fit_s``); dòng có giá trị trống bị bỏ.
+    Uses ok jobs by default. Fit time can also use ``timeout`` rows (a predict timeout still
+    has ``t_fit_s``); rows with an empty value are dropped.
     """
     ok = df[df["status"].isin(statuses) & df[metric].notna()]
     g = ok.groupby(["model", "n_train"])[metric]
@@ -130,13 +129,13 @@ def summarize(df: pd.DataFrame, metric: str, statuses: tuple[str, ...] = ("ok",)
 
 
 def timeouts(df: pd.DataFrame) -> pd.DataFrame:
-    """Các (mô hình, n) có ít nhất một job quá thời gian, kèm số seed timeout."""
+    """(model, n) pairs with at least one timed-out job, with the number of timed-out seeds."""
     t = df[df["status"] == "timeout"]
     return t.groupby(["model", "n_train"]).size().rename("n_timeout").reset_index()
 
 
 def machine_ram_gb(df: pd.DataFrame, root: str | Path) -> float | None:
-    """RAM của máy đo, đọc từ ảnh chụp môi trường mà cột ``env_file`` trỏ tới."""
+    """RAM of the measuring machine, read from the snapshot referenced by ``env_file``."""
     files = df["env_file"].dropna().unique() if "env_file" in df else []
     for name in files:
         path = Path(root) / "env" / name

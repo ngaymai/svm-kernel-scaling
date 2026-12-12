@@ -1,17 +1,17 @@
-"""Đo thời gian, bộ nhớ và hội tụ của một lần fit.
+"""Time, memory and convergence of a single fit.
 
-Các hàm ở đây được gọi **bên trong tiến trình con** chạy đúng một job (xem ``worker.py``).
-Vì mỗi job là một tiến trình mới, bộ nhớ đỉnh của tiến trình chính là bộ nhớ đỉnh của job đó,
-kể cả phần cấp phát trong C/C++ của libsvm và BLAS mà ``tracemalloc`` không thấy.
+These functions run **inside the child process** that executes exactly one job (see
+``worker.py``). Because each job is a fresh process, the process peak is the job's peak,
+including C/C++ allocations in libsvm and BLAS that ``tracemalloc`` cannot see.
 
-Bộ nhớ đỉnh (peak RSS) theo hệ điều hành:
-- Windows: ``psutil`` ``peak_wset`` (peak working set), byte.
-- Linux: ``resource.getrusage(RUSAGE_SELF).ru_maxrss``, **kilobyte**.
-- macOS: ``ru_maxrss``, **byte**.
+Peak RSS by operating system:
+- Windows: ``psutil`` ``peak_wset`` (peak working set), bytes.
+- Linux: ``resource.getrusage(RUSAGE_SELF).ru_maxrss``, **kilobytes**.
+- macOS: ``ru_maxrss``, **bytes**.
 
-Cách đọc số liệu: ``baseline_mem_mb`` là RSS ngay trước ``fit`` (đã gồm Python, thư viện và dữ
-liệu train); ``peak_mem_mb`` là đỉnh của cả tiến trình. Phần do thuật toán tốn thêm xấp xỉ
-``peak_mem_mb - baseline_mem_mb``.
+Reading the numbers: ``baseline_mem_mb`` is the RSS just before ``fit`` (Python, libraries and
+training data); ``peak_mem_mb`` is the peak of the whole process. The algorithm's own extra
+memory is roughly ``peak_mem_mb - baseline_mem_mb``.
 """
 
 from __future__ import annotations
@@ -27,15 +27,15 @@ _MB = 2**20
 
 
 class Timer:
-    """Đồng hồ ``perf_counter`` dùng làm context manager.
+    """A ``perf_counter`` stopwatch used as a context manager.
 
     >>> with Timer() as t:
     ...     pass
     >>> t.elapsed >= 0
     True
 
-    ``cpu`` là thời gian CPU của tiến trình (cộng mọi luồng), dùng để thấy mức song song thực tế:
-    ``cpu / elapsed`` xấp xỉ số luồng đã chạy.
+    ``cpu`` is the process CPU time summed over threads; ``cpu / elapsed`` approximates the
+    number of threads actually used.
     """
 
     def __init__(self) -> None:
@@ -60,18 +60,18 @@ class Timer:
 
 
 def current_rss_mb() -> float:
-    """RSS hiện tại của tiến trình, MB."""
+    """Current RSS of the process, MB."""
     return psutil.Process().memory_info().rss / _MB
 
 
 def peak_rss_mb() -> float:
-    """Bộ nhớ đỉnh (peak RSS) của tiến trình từ lúc khởi động đến giờ, MB."""
+    """Peak RSS of the process since it started, MB."""
     info = psutil.Process().memory_info()
-    peak = getattr(info, "peak_wset", None)  # chỉ có trên Windows
+    peak = getattr(info, "peak_wset", None)  # Windows only
     if peak is not None:
         return peak / _MB
 
-    import resource  # không có trên Windows
+    import resource  # not available on Windows
 
     maxrss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     if sys.platform == "darwin":
@@ -80,9 +80,9 @@ def peak_rss_mb() -> float:
 
 
 class ConvergenceMonitor:
-    """Bắt ``ConvergenceWarning`` của sklearn trong lúc fit.
+    """Capture sklearn ``ConvergenceWarning`` during a fit.
 
-    Cảnh báo vẫn được giữ lại (``messages``) để ghi log, nhưng không in ra màn hình.
+    The warnings are kept in ``messages`` for logging but are not printed.
 
     >>> with ConvergenceMonitor() as cm:
     ...     pass
@@ -117,7 +117,7 @@ class ConvergenceMonitor:
         records = list(self._records)
         self._ctx.__exit__(exc_type, exc, tb)
         self.messages = [str(r.message) for r in records if issubclass(r.category, self._category)]
-        # cảnh báo khác (không phải hội tụ) được phát lại như bình thường
+        # other (non-convergence) warnings are re-emitted as usual
         for r in records:
             if not issubclass(r.category, self._category):
                 warnings.warn_explicit(r.message, r.category, r.filename, r.lineno)

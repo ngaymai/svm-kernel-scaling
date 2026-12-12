@@ -1,15 +1,15 @@
-"""Sinh danh sách job (n, seed) từ protocol và bỏ những job đã có kết quả.
+"""Build the (n, seed) job list from the protocol and drop jobs that already have results.
 
-Một lần gọi ``python -m svmscale.run`` là một cặp (dataset, mô hình). Mỗi job là một lần fit
-ở một cỡ dữ liệu ``n_train`` với một ``seed``.
+One ``python -m svmscale.run`` call covers one (dataset, model) pair. Each job is one fit at
+training size ``n_train`` with one ``seed``.
 
-Khóa của job (``key``) gồm mọi thứ quyết định kết quả của lần fit đó: ``config_hash`` (dataset,
-tiền xử lý, mô hình), ``src_hash`` (code mô hình tự viết), ``split_part`` (đánh giá trên val hay
-test), ``n_train`` và ``seed``. Cùng khóa thì cùng kết quả, nên job có khóa đã ghi trong CSV
-được bỏ qua (trừ khi ``rerun=true``).
+The job ``key`` covers everything that determines the result of that fit: ``config_hash``
+(dataset, preprocessing, model), ``src_hash`` (custom model code), ``split_part`` (evaluated on
+val or test), ``n_train`` and ``seed``. Same key, same result, so jobs whose key is already in
+the CSV are skipped (unless ``rerun=true``).
 
-Thứ tự chạy: ``n`` tăng dần, các seed xen kẽ nhau. Nhờ vậy kết quả n nhỏ có sớm, và khi một job
-quá thời gian ở n thì executor bỏ được các n lớn hơn của cùng seed trước khi chúng kịp chạy.
+Order: increasing ``n`` with seeds interleaved. Small-n results arrive early, and when a job
+times out at some n the executor can drop the larger n of the same seed before they start.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def job_key(config_hash: str, src_hash: str, split_part: str, n_train: int, seed
 
 
 def resolve_n_grid(n_grid: Iterable[int | None], pool_size: int) -> tuple[list[int], list[int]]:
-    """Đổi ``null`` thành cỡ pool; trả về ``(các n dùng được, các n bị bỏ vì lớn hơn pool)``."""
+    """Replace ``null`` with the pool size; return ``(usable n, n larger than the pool)``."""
     used, dropped = set(), set()
     for n in n_grid:
         if n is None or n == pool_size:
@@ -62,7 +62,7 @@ def plan(
     done: set[str],
     rerun: bool = False,
 ) -> tuple[list[Job], list[Job]]:
-    """Trả về ``(job cần chạy, mọi job theo protocol)``, cùng thứ tự n tăng dần, seed xen kẽ."""
+    """Return ``(jobs to run, all jobs)``, by increasing n with seeds interleaved."""
     all_jobs = [
         Job(job_key(config_hash, src_hash, split_part, n, s), int(n), int(s))
         for n in sorted(n_values)
@@ -73,11 +73,11 @@ def plan(
 
 
 def describe(all_jobs: Sequence[Job], todo: Sequence[Job]) -> str:
-    """Bảng job dùng cho ``dry_run=true``."""
+    """Job table printed by ``dry_run=true``."""
     pending = {j.key for j in todo}
-    lines = [f"{'n_train':>9}  {'seed':>4}  {'key':<16}  trạng thái", "-" * 46]
+    lines = [f"{'n_train':>9}  {'seed':>4}  {'key':<16}  status", "-" * 46]
     for j in all_jobs:
-        state = "sẽ chạy" if j.key in pending else "đã có kết quả, bỏ qua"
+        state = "will run" if j.key in pending else "done, skipped"
         lines.append(f"{j.n_train:>9}  {j.seed:>4}  {j.key:<16}  {state}")
-    lines.append(f"Tổng: {len(all_jobs)} job, sẽ chạy {len(todo)}.")
+    lines.append(f"Total: {len(all_jobs)} jobs, {len(todo)} to run.")
     return "\n".join(lines)
