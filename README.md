@@ -1,0 +1,42 @@
+# SVM & kernel methods at scale
+
+So sánh SVM tuyến tính, SVM kernel RBF, Random Fourier Features, Nyström, Logistic Regression và MLP
+theo **độ chính xác, thời gian huấn luyện và bộ nhớ** khi kích thước dữ liệu tăng
+(Covertype, Fashion-MNIST).
+
+> Trạng thái: đang dựng source (bước 1/7 trong `docs/architecture.md`).
+
+## Cài đặt
+
+Yêu cầu Python 3.10 trở lên.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pip install -e .[dev]
+pre-commit install
+```
+
+Trên Linux/macOS: `source .venv/bin/activate`.
+
+## Kiểm tra
+
+```powershell
+ruff check .
+pytest
+```
+
+## Tài liệu
+
+| Tài liệu | Nội dung |
+|---|---|
+| [`docs/architecture.md`](docs/architecture.md) | Kiến trúc code, các tầng, interface |
+| [`docs/integration_guide.md`](docs/integration_guide.md) | Thêm mô hình, chạy thí nghiệm, lấy kết quả |
+| [`docs/experiment_playbook.md`](docs/experiment_playbook.md) | Quy tắc thực nghiệm rút ra từ các paper |
+| [`docs/reference_repos.md`](docs/reference_repos.md) | Các repo research đã tham khảo |
+| [`report/literature_review.md`](report/literature_review.md) | Tổng quan tài liệu |
+
+## Tái lập kết quả
+
+Sẽ bổ sung ở bước 7: `scripts/reproduce.ps1` và bảng đối chiếu hình/bảng trong báo cáo với lệnh tạo ra chúng.

@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Môi trường
+.venv/
+venv/
+.env
+
+# Công cụ
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+# Dữ liệu và tài liệu bên ngoài (không đưa lên git)
+data/
+references/
+Requirements/
+
+# Kết quả: chỉ commit CSV, hình và thông tin máy trong results/
+results_local/
+results/preds/
+results/runs/
+results/models/
+checkpoints/
+outputs/
+multirun/
+
+# Cấu hình riêng từng máy (chỉ commit file mẫu)
+configs/local/*
+!configs/local/example.yaml
+
+# Hệ điều hành
+.DS_Store
+Thumbs.db

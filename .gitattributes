@@ -1,0 +1,6 @@
+# Giữ xuống dòng kiểu LF trong repo cho mọi hệ điều hành
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.pdf binary
+*.npy binary
