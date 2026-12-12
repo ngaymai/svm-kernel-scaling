@@ -1,0 +1,10 @@
+# Covertype (UCI, qua sklearn.datasets.fetch_covtype): 581 012 mẫu, 54 đặc trưng, 7 lớp.
+# Không có split chuẩn nên tự chia ngẫu nhiên, stratified, với split_seed cố định.
+name: covtype
+split_type: random
+split_seed: 0
+test_size: 50000
+val_size: 20000
+n_features: 54
+n_classes: 7
+gamma: null   # γ của kernel RBF dùng chung; điền sau bước tuning, sau đó không đổi (playbook G10)

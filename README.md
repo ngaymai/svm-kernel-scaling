@@ -4,7 +4,7 @@ So sánh SVM tuyến tính, SVM kernel RBF, Random Fourier Features, Nyström, L
 theo **độ chính xác, thời gian huấn luyện và bộ nhớ** khi kích thước dữ liệu tăng
 (Covertype, Fashion-MNIST).
 
-> Trạng thái: đang dựng source (bước 1/7 trong `docs/architecture.md`).
+> Trạng thái: đang dựng source (đã xong bước 2/7 trong `docs/architecture.md`).
 
 ## Cài đặt
 
@@ -19,6 +19,20 @@ pre-commit install
 ```
 
 Trên Linux/macOS: `source .venv/bin/activate`.
+
+## Dữ liệu
+
+Tải và chia cố định (pool / val / test) theo `configs/dataset/*.yaml`. Lần đầu mất vài phút,
+cần khoảng 400 MB ổ đĩa:
+
+```powershell
+python -m svmscale.data.prepare --verify
+```
+
+| Dataset | Split | pool | val | test |
+|---|---|---|---|---|
+| Covertype | tự chia, stratified, seed 0 | 511 012 | 20 000 | 50 000 |
+| Fashion-MNIST | giữ test chuẩn 10k | 50 000 | 10 000 | 10 000 |
 
 ## Kiểm tra
 

@@ -159,20 +159,31 @@ Chỉ ghi chữ ký và trách nhiệm; đây là "hợp đồng" để viết c
 # datasets.py
 SPLIT_TYPE: dict[str, Literal["known", "random"]]   # [Falkon] KnownSplitDataset / RandomSplitDataset
     # fashion_mnist: "known" (giữ test chuẩn 10k của dataset); covtype, toy: "random" (tự chia)
-def load_raw(name: str) -> RawData
-    """RawData gồm X, y (float32, nhãn 0..k-1) và, nếu split_type="known", X_test, y_test có sẵn."""
+def load_raw(name: str, data_home: Path, **loader_options) -> RawData
+    """RawData gồm X (float32), y (int64, nhãn 0..k-1) và, nếu split_type="known", X_test, y_test."""
 
 # splits.py
-def make_split(name: str, split_seed: int, test_size: int, val_size: int, root: Path) -> Path
+@dataclass(frozen=True)
+class SplitSpec:                       # mọi thông số quyết định một lần chia
+    name, split_type, split_seed, val_size, test_size | None, options
+    @classmethod
+    def from_config(cls, cfg) -> SplitSpec    # từ configs/dataset/<name>.yaml; kiểm tra hợp lệ
+def make_split(spec: SplitSpec, root: Path, force: bool = False) -> Path
     """known: giữ test có sẵn, chỉ tách val từ phần train; random: chia stratified cả test và val.
-    Lưu root/processed/<name>/{X,y}_{pool,val,test}.npy và meta.json (có split_type). Idempotent."""
+    Lưu root/processed/<name>/{X,y,idx}_{pool,val,test}.npy và meta.json (ghi sau cùng).
+    Cùng spec: không làm gì. Khác spec: SplitMismatchError, trừ khi force=True."""
 def load_part(name: str, part: Literal["pool", "val", "test"], root: Path, mmap: bool = True) -> tuple[X, y]
-def split_sha256(name: str, root: Path) -> str
-    """Hash các file .npy; dùng để chặn checkpoint train trên split khác."""
+def split_sha256(name: str, root: Path) -> str     # đọc từ meta.json
+def verify_split(name: str, root: Path) -> bool    # tính lại từ file, so với meta.json
+    """Hash theo nội dung mảng (dtype, shape, giá trị); dùng để chặn checkpoint train trên split khác."""
 
 # sampling.py
-def nested_subsample(y_pool: np.ndarray, n: int, seed: int) -> np.ndarray
-    """Chỉ số của tập con stratified. Với cùng seed: n1 < n2 ⇒ subsample(n1) ⊂ subsample(n2)."""
+def nested_subsample(y_pool: np.ndarray, n: int | None, seed: int) -> np.ndarray
+    """Chỉ số của tập con stratified. Với cùng seed: n1 < n2 ⇒ subsample(n1) ⊂ subsample(n2).
+    n=None: toàn bộ pool."""
+
+# prepare.py  (CLI)
+#   python -m svmscale.data.prepare [--dataset ...] [--check] [--verify] [--force]
 ```
 
 ### models

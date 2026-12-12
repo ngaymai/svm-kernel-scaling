@@ -19,18 +19,18 @@ venv/
 .idea/
 
 # Dữ liệu và tài liệu bên ngoài (không đưa lên git)
-data/
-references/
-Requirements/
+/data/
+/references/
+/Requirements/
 
 # Kết quả: chỉ commit CSV, hình và thông tin máy trong results/
 results_local/
 results/preds/
 results/runs/
 results/models/
-checkpoints/
-outputs/
-multirun/
+/checkpoints/
+/outputs/
+/multirun/
 
 # Cấu hình riêng từng máy (chỉ commit file mẫu)
 configs/local/*
