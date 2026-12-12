@@ -233,8 +233,11 @@ def validate(cfg: Mapping[str, Any]) -> list[Issue]:
         return [*issues, Issue("error", "model", f"không dựng được pipeline: {e!r}")]
 
     for name, est in pipe.steps:
-        check = getattr(est, "_validate_params", None)  # kiểm tra giá trị như lúc fit
-        if check is None:
+        # Kiểm tra giá trị như lúc fit. Chỉ class khai _parameter_constraints (class của sklearn)
+        # mới kiểm tra được; class tự viết kế thừa BaseEstimator có _validate_params nhưng không
+        # có ràng buộc, gọi vào sẽ báo lỗi giả.
+        check = getattr(est, "_validate_params", None)
+        if check is None or not hasattr(type(est), "_parameter_constraints"):
             continue
         try:
             check()

@@ -112,11 +112,11 @@ Kết quả có `params_status=default` nên **không lên biểu đồ báo cá
 
 ### Kịch bản B: đã tune xong, muốn ghi tham số chính thức
 
-1. Copy `templates/experiment.yaml` thành `configs/experiment/<dataset>_<model>.yaml`, ví dụ `covtype_rff_svm.yaml`.
+1. Copy `templates/experiment.yaml` (dòng đầu `# @package _global_` giữ nguyên) thành `configs/experiment/<dataset>_<model>.yaml`, ví dụ `covtype_rff_svm.yaml`.
 2. Sửa theo mẫu:
    ```yaml
-   # configs/experiment/covtype_rff_svm.yaml
-   # @package _global_                  ← giữ nguyên dòng này, Hydra cần nó
+   # @package _global_
+   # configs/experiment/covtype_rff_svm.yaml  (dòng @package phải là dòng ĐẦU TIÊN, Hydra cần nó)
    defaults:
      - override /dataset: covtype       # dataset
      - override /model: rff_svm         # tên file trong configs/model/
@@ -226,6 +226,8 @@ python -m svmscale.run model=rff_custom dataset=covtype protocol=quick
 **Lưu ý bộ nhớ:** biến đổi đặc trưng tạo ma trận n × D. Ở n = 500k, D = 4000, float32 là khoảng 8 GB mỗi job. Trả về `float32` và xem playbook §5.4 trước khi chạy D lớn.
 
 ### Kịch bản D: train trên máy khác (Colab GPU), đánh giá trên máy chính
+
+> **Chưa có (giai đoạn 2):** `protocol=export` và `protocol=evaluate` chưa được dựng; mục này là thiết kế. Báo người phụ trách runner khi cần.
 
 Dùng khi mô hình quá nặng cho CPU của máy chính. Bạn **không viết code train riêng**: chạy đúng runner của repo với `protocol=export`.
 

@@ -4,7 +4,7 @@ So sánh SVM tuyến tính, SVM kernel RBF, Random Fourier Features, Nyström, L
 theo **độ chính xác, thời gian huấn luyện và bộ nhớ** khi kích thước dữ liệu tăng
 (Covertype, Fashion-MNIST).
 
-> Trạng thái: đang dựng source (đã xong bước 6/7 trong `docs/architecture.md`).
+> Trạng thái: đang dựng source (đã dựng xong 7/7 bước trong `docs/architecture.md`; chưa chạy thí nghiệm chính thức).
 
 ## Cài đặt
 
@@ -77,4 +77,41 @@ pytest
 
 ## Tái lập kết quả
 
-Sẽ bổ sung ở bước 7: `scripts/reproduce.ps1` và bảng đối chiếu hình/bảng trong báo cáo với lệnh tạo ra chúng.
+Một lệnh chạy lại toàn bộ: chuẩn bị dữ liệu → thí nghiệm → hình → kiểm định.
+
+```powershell
+.\scripts\reproduce.ps1 -Mode quick
+```
+```powershell
+.\scripts\reproduce.ps1 -Mode full -Workers 4 -HostLabel <tên-máy>
+```
+
+Trên Linux/macOS/Colab: `bash scripts/reproduce.sh quick` hoặc `bash scripts/reproduce.sh full`.
+
+| Chế độ | Làm gì | Ghi vào | Thời gian (máy i7-9750H, 4 worker) |
+|---|---|---|---|
+| `quick` | n ∈ {1k, 5k}, 1 seed, cả mô hình chưa tune | `results_local/reproduce/` | khoảng 7 phút |
+| `full` | protocol `scaling`: n từ 1k đến toàn bộ, 3 seed, timeout 1 giờ | `results/` | nhiều giờ (chạy qua đêm) |
+
+Script chỉ gọi đúng các lệnh ở bảng dưới. Job đã có kết quả được bỏ qua, nên chạy lại sau khi bị
+ngắt là an toàn. Tham số khác: `-Datasets covtype`, `-Models rbf_svm,logreg`, `-SkipRun` (chỉ vẽ
+lại hình và kiểm định), `-IncludeDefault`.
+
+### Hình và bảng ↔ lệnh tạo ra
+
+Mọi đường dẫn tính từ thư mục kết quả (`results/` ở chế độ full), `<ds>` là `covtype` hoặc
+`fashion_mnist`.
+
+| Trong báo cáo | File | Lệnh |
+|---|---|---|
+| F1. Accuracy / macro-F1 theo n | `figures/scaling/<ds>/F1_acc_vs_n.pdf`, `F1_macro_f1_vs_n.pdf` | `python -m svmscale.analysis.plots --dataset <ds>` |
+| F2. Thời gian huấn luyện theo n | `figures/scaling/<ds>/F2_t_fit_vs_n.pdf` | như trên |
+| F3. Bộ nhớ đỉnh theo n | `figures/scaling/<ds>/F3_peak_mem_vs_n.pdf` | như trên |
+| F4. Accuracy theo thời gian (Pareto) | `figures/scaling/<ds>/F4_acc_vs_t_fit.pdf` | như trên |
+| F7. Thời gian dự đoán, số SV theo n | `figures/scaling/<ds>/F7_t_pred_vs_n.pdf`, `F7_n_sv_vs_n.pdf` | như trên |
+| Bảng số liệu của các hình | `figures/scaling/<ds>/summary.csv` | như trên |
+| Kiểm định so với SVC | `tables/scaling/<ds>/compare_rbf_svm.csv` | `python -m svmscale.analysis.stats --dataset <ds> --reference rbf_svm` |
+| Số liệu thô | `scaling/<ds>/<model>.csv`, môi trường máy trong `env/` | `python -m svmscale.run -m "model=..." dataset=<ds>` |
+
+Chưa có lệnh (sẽ thêm khi chốt thí nghiệm): tuning (ngày 4), ablation chuẩn hóa và độ nhạy γ
+(ngày 8), các hình của phần xấp xỉ kernel (F5, F6).

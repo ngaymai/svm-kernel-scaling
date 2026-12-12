@@ -98,3 +98,20 @@ def test_missing_data_is_an_error(tmp_path):
     results, _ = _run(Path(tmp_path), steps, [200])
     assert results[(200, 0)]["status"] == "error"
     assert "svmscale.data.prepare" in results[(200, 0)]["error"]
+
+
+def test_custom_class_without_sklearn_constraints_validates():
+    """Class tự viết (không có _parameter_constraints) không bị báo lỗi giả (kịch bản C)."""
+    from svmscale.models import builder
+
+    cfg = {
+        "preprocess": {"steps": []},
+        "model": {
+            "name": "custom",
+            "hparams": {},
+            "steps": [{"_target_": "helpers_models.SleepClassifier", "sleep_per_sample": 0.0}],
+        },
+        "dataset": {"gamma": 0.1},
+    }
+    issues = builder.validate(cfg)
+    assert not [i for i in issues if i.level == "error"], issues

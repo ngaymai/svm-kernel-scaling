@@ -4,7 +4,7 @@ params_status: default        # experiment/<dataset>_logreg.yaml đổi thành t
 hparams:
   C: 1.0
 search_space:                 # để báo cáo tự lấy; tune trên val (playbook §4)
-  C: "2^[-5:15:2]"
+  C: "2^[-15:5:2]"   # cùng lưới với linear_svm để so sánh công bằng
 steps:
   - _target_: sklearn.linear_model.LogisticRegression
     C: ${model.hparams.C}

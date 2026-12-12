@@ -1,13 +1,14 @@
-# SVM tuyến tính (liblinear). dual=false vì n >> d (playbook §3).
+# SVM tuyến tính (liblinear). dual=auto: sklearn chọn primal khi n > d, dual khi n <= d
+# (Covertype d=54 luôn primal; Fashion-MNIST d=784 thì n nhỏ dùng dual). Xem playbook §3.
 name: linear_svm
 params_status: default
 hparams:
   C: 1.0
 search_space:
-  C: "2^[-5:15:2]"
+  C: "2^[-15:5:2]"   # mô hình tuyến tính cần C nhỏ: Fashion-MNIST tốt nhất ~2^-10 (đo thử)
 steps:
   - _target_: sklearn.svm.LinearSVC
     C: ${model.hparams.C}
-    dual: false
+    dual: auto
     max_iter: 5000
     tol: 1.0e-4

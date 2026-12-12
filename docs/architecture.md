@@ -424,7 +424,7 @@ Test thêm: `unit/test_jobs.py` kiểm tra `dry_run=true` không chạy job nào
 | 4 | `configs/` (gồm `paths/`, `local/example.yaml`) + `config.py` + `models/builder.py` + test_configs | Mọi model config validate được; không có `local/default.yaml` vẫn chạy | Ngày 2 |
 | 5 | `experiment/jobs.py` (có `dry_run`), `worker.py`, `executor.py`, `run.py` + test executor, smoke | `python -m svmscale.run model=logreg dataset=toy protocol=smoke` ra CSV; `dry_run=true` in bảng job; test timeout pass | Ngày 2 |
 | 6 | `analysis/load.py`, `plots.py`, `stats.py` | Sinh hình từ CSV của bước 5 | Ngày 6, 10 |
-| 7 | README (có bảng Hình/Bảng ↔ lệnh), `scripts/reproduce.ps1` và `.sh`, cập nhật `integration_guide.md` theo lệnh thật | Chạy `reproduce.ps1` trên venv sạch sinh lại được hình | Ngày 11, 12 |
-| Giai đoạn 2 | `tracking/checkpoints.py` (export/evaluate), `analysis/report.py`, `templates/` | Khi cần | — |
+| 7 | README (có bảng Hình/Bảng ↔ lệnh), `scripts/reproduce.ps1` và `.sh`, `templates/`, cập nhật `integration_guide.md` theo lệnh thật | Chạy `reproduce.ps1` trên venv sạch sinh lại được hình | Ngày 11, 12 |
+| Giai đoạn 2 | `tracking/checkpoints.py` (export/evaluate), `analysis/report.py` | Khi cần | — |
 
 Sau bước 5 là đủ để chạy toàn bộ thí nghiệm của ngày 3, 4, 5, 8, 9.
