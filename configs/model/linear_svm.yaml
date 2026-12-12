@@ -2,6 +2,7 @@
 # (Covertype d=54 is always primal; Fashion-MNIST d=784 uses the dual for small n).
 name: linear_svm
 params_status: default
+deterministic: true    # primal solver (dual: auto, n > d): one seed at n = full pool
 hparams:
   C: 1.0
 search_space:

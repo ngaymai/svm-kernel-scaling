@@ -47,6 +47,7 @@ interrupted run can simply be restarted.
 | Experiment | Status |
 |---|---|
 | Hyperparameter tuning, Covertype | Done: [`report/tuning_covtype.md`](report/tuning_covtype.md) |
+| RBF SVM cost pilot, Covertype | Done: [`report/pilot_svc_covtype.md`](report/pilot_svc_covtype.md) |
 | Scaling with n, Covertype | Not run yet |
 | Scaling with n, Fashion-MNIST | Not run yet |
 

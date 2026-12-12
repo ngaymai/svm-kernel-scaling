@@ -32,6 +32,20 @@ def test_plan_skips_done_unless_rerun():
     assert len(todo) == 2
 
 
+def test_max_seeds_keeps_the_first_seeds():
+    _, all_jobs = plan(**BASE, n_values=[100], seeds=[0, 1, 2, 3, 4], done=set(), max_seeds=3)
+    assert [j.seed for j in all_jobs] == [0, 1, 2]
+
+
+def test_deterministic_model_runs_one_seed_on_the_full_pool():
+    _, all_jobs = plan(
+        **BASE, n_values=[100, 500], seeds=[0, 1, 2], done=set(), deterministic=True, pool_size=500
+    )
+    assert [(j.n_train, j.seed) for j in all_jobs] == [(100, 0), (100, 1), (100, 2), (500, 0)]
+    _, random_model = plan(**BASE, n_values=[500], seeds=[0, 1, 2], done=set(), pool_size=500)
+    assert len(random_model) == 3
+
+
 def test_describe_marks_states():
     todo, all_jobs = plan(**BASE, n_values=[100, 500], seeds=[0], done=set())
     text = describe(all_jobs, todo[1:])

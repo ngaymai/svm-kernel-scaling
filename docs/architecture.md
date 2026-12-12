@@ -342,7 +342,7 @@ Minimal schema per group (checked by `config.py` at start-up):
 | `paths` | `root`, `data`, `results`, `checkpoints` |
 | `local` (optional) | `host_label`, `n_workers`; may override `paths.*` |
 | `preprocess` | `name`, `steps` (list, may be empty) |
-| `model` | `name`, `params_status` (`default`/`tuned`), `hparams` (dict), `steps` (list, each with `_target_`); optional `search_space` |
+| `model` | `name`, `params_status` (`default`/`tuned`), `hparams` (dict), `steps` (list, each with `_target_`); optional `search_space`, `max_seeds` (run only the first k protocol seeds), `deterministic` (one seed at n = full pool) |
 | `protocol` | `name`, `split_part` (`test` or `val`), `n_grid` (null = whole pool), `seeds`, `timeout_s` |
 | top level (`config.yaml`) | `host_label`, `n_workers`, `threads_per_job`, `rerun`, `dry_run`, `save_predictions` |
 

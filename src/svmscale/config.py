@@ -117,6 +117,13 @@ def _schema_issues(plain: Mapping[str, Any]) -> list[Issue]:
         for k in keys:
             if k not in section:
                 issues.append(Issue("error", f"{group}.{k}", "missing required key"))
+    model = plain.get("model")
+    if isinstance(model, Mapping):
+        ms = model.get("max_seeds")
+        if ms is not None and (not isinstance(ms, int) or isinstance(ms, bool) or ms < 1):
+            issues.append(Issue("error", "model.max_seeds", f"must be null or >= 1, got {ms!r}"))
+        if not isinstance(model.get("deterministic", False), bool):
+            issues.append(Issue("error", "model.deterministic", "must be true or false"))
     for k in TOP_LEVEL:
         if k not in plain:
             issues.append(Issue("error", k, "missing top-level key (configs/config.yaml)"))

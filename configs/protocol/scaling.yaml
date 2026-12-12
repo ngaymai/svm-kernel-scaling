@@ -2,5 +2,5 @@
 name: scaling
 split_part: test          # evaluate on test (reporting only)
 n_grid: [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, null]
-seeds: [0, 1, 2]
-timeout_s: 3600           # on fit timeout: stop the job, skip larger n for the same seed
+seeds: [0, 1, 2, 3, 4]   # 5 seeds: enough for a paired t-test; models may cap it (max_seeds)
+timeout_s: 7200           # 2 h (pilot: SVC fit ~34 min solo at n=200k); on fit timeout skip larger n

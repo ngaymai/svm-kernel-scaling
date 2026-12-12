@@ -1,6 +1,8 @@
 # Template model config. Copy to configs/model/<name>.yaml. Guide: docs/integration_guide.md, scenario C.
 name: my_model                   # UNIQUE in configs/model/; used as the CSV name and figure label
 params_status: default           # keep default; the experiment file (scenario B) sets tuned
+# max_seeds: 3                   # optional: run only the first k protocol seeds (expensive models)
+# deterministic: true            # optional: only if the fit has NO randomness (not for feature maps)
 hparams:                         # parameters to tune; the steps below refer to them
   C: 1.0
   n_components: 1000

@@ -1,6 +1,7 @@
 # Multinomial logistic regression. Linear baseline.
 name: logreg
 params_status: default        # experiment/<dataset>_logreg.yaml sets it to tuned
+deterministic: true    # same data -> same model: one seed at n = full pool
 hparams:
   C: 1.0
 search_space:                 # reported automatically; tuned on val

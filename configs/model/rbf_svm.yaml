@@ -2,6 +2,8 @@
 # cache_size and tol are fixed and reported because they strongly affect run time (LIBSVM).
 name: rbf_svm
 params_status: default
+deterministic: true    # same data -> same model: one seed at n = full pool
+max_seeds: 3           # expensive: first 3 protocol seeds only (cheap models use 5)
 hparams:
   C: 1.0
 search_space:

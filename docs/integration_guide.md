@@ -232,6 +232,13 @@ steps:                           # do NOT add StandardScaler here
     dual: auto
 ```
 
+Two optional keys control seeds (neither changes the config hash):
+- `max_seeds: k` runs only the first k seeds of the protocol, for expensive models
+  (`rbf_svm` uses 3 of the 5 scaling seeds).
+- `deterministic: true` runs one seed at n = full pool, where every seed sees the same data.
+  Use it only when the fit has no randomness (true for SVC, logistic regression, primal
+  LinearSVC; false for RFF, Nyström, MLP).
+
 **Step 3. Check, then run:**
 ```powershell
 python -m svmscale.run model=rff_custom dataset=covtype --cfg job

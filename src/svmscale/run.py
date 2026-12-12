@@ -65,6 +65,9 @@ def run(plain: dict[str, Any]) -> int:
         seeds=proto["seeds"],
         done=store.done_keys(),
         rerun=plain["rerun"],
+        max_seeds=model.get("max_seeds"),
+        deterministic=bool(model.get("deterministic", False)),
+        pool_size=pool_size,
     )
     log.info(
         "%s / %s / %s (%s) → %s",
