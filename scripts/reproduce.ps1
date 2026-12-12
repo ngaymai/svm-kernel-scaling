@@ -3,7 +3,7 @@
     Reproduce every result in the report: data -> experiments -> figures -> statistical tests.
 
 .DESCRIPTION
-    The script only calls the commands listed in the README ("Reproducing the results"); no logic of its own.
+    The script only calls the commands listed in the README ("Reproduce"); no logic of its own.
     The runner skips jobs that already have results, so rerunning after an interruption is safe.
 
     -Mode quick : checks the pipeline in minutes (small n, 1 seed); writes to results_local/reproduce.
