@@ -4,7 +4,7 @@ So sánh SVM tuyến tính, SVM kernel RBF, Random Fourier Features, Nyström, L
 theo **độ chính xác, thời gian huấn luyện và bộ nhớ** khi kích thước dữ liệu tăng
 (Covertype, Fashion-MNIST).
 
-> Trạng thái: đang dựng source (đã xong bước 2/7 trong `docs/architecture.md`).
+> Trạng thái: đang dựng source (đã xong bước 3/7 trong `docs/architecture.md`).
 
 ## Cài đặt
 

@@ -225,14 +225,15 @@ def execute(jobs: list[Job], n_workers: int, timeout_s: float,
 def run_job(job: dict, queue: mp.Queue) -> None
     """Hàm chạy trong tiến trình con. Không bao giờ raise ra ngoài: lỗi → status=error kèm traceback rút gọn."""
 
-# measure.py
-class Timer: ...             # perf_counter, dùng làm context manager
-def peak_rss_mb() -> float   # Windows: psutil peak_wset; Linux: resource.ru_maxrss
+# measure.py   (gọi bên trong tiến trình con của job)
+class Timer: ...             # context manager: .elapsed (perf_counter), .cpu (process_time)
+def peak_rss_mb() -> float   # Windows: psutil peak_wset; Linux: ru_maxrss (KB); macOS: ru_maxrss (byte)
 def current_rss_mb() -> float
+class ConvergenceMonitor: ...  # bắt ConvergenceWarning của sklearn: .converged, .messages
 
 # metrics.py
 def classification_metrics(y_true, y_pred) -> dict      # acc, macro_f1, balanced_acc
-def model_stats(pipeline) -> dict                        # n_sv (nếu có), model_bytes (pickle size)
+def model_stats(model) -> dict    # n_sv, n_params, n_iter, D_or_m (n_components), model_bytes (pickle)
 ```
 
 ### tracking
@@ -240,13 +241,19 @@ def model_stats(pipeline) -> dict                        # n_sv (nếu có), mod
 ```python
 # results.py
 SCHEMA: list[str]            # danh sách cột cố định, xem playbook §8
+DONE_STATUSES = {ok, timeout, skipped, skipped_oom_budget, pretrained}   # error thì chạy lại
+def result_path(root, protocol, dataset, model) -> Path   # <root>/<protocol>/<dataset>/<model>.csv
+def preds_path(root, protocol, dataset, model, n_train, seed) -> Path
+def save_predictions(path, y_pred) -> None
 class ResultStore:
-    def __init__(self, path: Path): ...
-    def done_keys(self) -> set[str]          # các key có status ∈ {ok, timeout, skipped}
-    def append(self, row: dict) -> None      # kiểm tra đủ cột, ghi nối, flush ngay
+    def __init__(self, path: Path): ...      # file có header khác SCHEMA → SchemaMismatchError
+    def done_keys(self) -> set[str]          # các key có status ∈ DONE_STATUSES
+    def hosts(self) -> set[str]
+    def append(self, row: dict) -> None      # từ chối cột lạ, ghi nối, flush + fsync ngay
 
 # env.py
-def snapshot() -> dict       # platform, CPU, RAM, GPU, python/numpy/sklearn, threadpool_info, git commit, dirty
+def snapshot(host_label=None) -> dict   # OS, CPU, RAM, GPU, phiên bản thư viện, BLAS, git commit + dirty
+def save_snapshot(snap, out_dir) -> Path  # env_<hash>.json; cùng môi trường thì dùng lại file
 ```
 
 ### analysis
