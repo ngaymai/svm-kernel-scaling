@@ -1,0 +1,20 @@
+# MLP (scikit-learn), baseline phi tuyến không dùng kernel.
+name: mlp
+params_status: default
+hparams:
+  hidden_layer_sizes: [256, 128]
+  alpha: 1.0e-4
+  learning_rate_init: 1.0e-3
+search_space:
+  hidden_layer_sizes: [[128], [256, 128], [512, 256]]
+  alpha: "10^[-5:-2:1]"
+  learning_rate_init: [3.0e-4, 1.0e-3, 3.0e-3]
+steps:
+  - _target_: sklearn.neural_network.MLPClassifier
+    hidden_layer_sizes: ${model.hparams.hidden_layer_sizes}
+    alpha: ${model.hparams.alpha}
+    learning_rate_init: ${model.hparams.learning_rate_init}
+    batch_size: 256
+    max_iter: 200
+    early_stopping: true      # tách 10% train làm validation nội bộ, dừng khi không cải thiện
+    n_iter_no_change: 10

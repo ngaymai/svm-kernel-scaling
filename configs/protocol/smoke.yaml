@@ -1,0 +1,6 @@
+# Cho test và CI, dùng với dataset=toy (vài giây).
+name: smoke
+split_part: test
+n_grid: [200, 500]
+seeds: [0]
+timeout_s: 120

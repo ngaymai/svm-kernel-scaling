@@ -7,4 +7,5 @@ test_size: 50000
 val_size: 20000
 n_features: 54
 n_classes: 7
-gamma: null   # γ của kernel RBF dùng chung; điền sau bước tuning, sau đó không đổi (playbook G10)
+gamma: 0.018518518518518517   # = 1/54, tức γ="scale" sau StandardScaler. Thay bằng γ* sau bước tuning
+gamma_status: default        # default | tuned

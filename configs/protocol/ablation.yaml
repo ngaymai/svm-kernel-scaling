@@ -1,0 +1,6 @@
+# E5: ablation chuẩn hóa và độ nhạy γ, ở n cố định với nhiều seed.
+name: ablation
+split_part: test
+n_grid: [10000]
+seeds: [0, 1, 2, 3, 4]
+timeout_s: 1800

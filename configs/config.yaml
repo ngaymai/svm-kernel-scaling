@@ -1,0 +1,30 @@
+# Config gốc. Mỗi nhóm bên dưới là một thư mục trong configs/; chọn file bằng <nhóm>=<tên>.
+# Thứ tự ghép: các nhóm → khóa của file này (_self_) → experiment → local (máy này).
+defaults:
+  - paths: default
+  - dataset: covtype
+  - preprocess: standard
+  - model: rbf_svm
+  - protocol: scaling
+  - _self_
+  - experiment: null          # experiment=<dataset>_<model> gom tham số đã tune
+  - optional local: default   # configs/local/default.yaml nếu máy có (không commit)
+  - override hydra/job_logging: none
+  - override hydra/hydra_logging: none
+
+host_label: unnamed       # tên máy ghi vào CSV; đặt trong configs/local/default.yaml
+n_workers: 1              # số job chạy song song; đặt theo CPU/RAM của máy trong configs/local/
+rerun: false              # true: chạy lại cả job đã có kết quả
+dry_run: false            # true: chỉ in danh sách job rồi thoát
+save_predictions: true    # lưu dự đoán trên test để chạy McNemar sau
+
+# Không để Hydra tạo thư mục outputs/ hay đổi thư mục làm việc: mọi đầu ra nằm trong paths.*
+hydra:
+  output_subdir: null
+  run:
+    dir: .
+  sweep:
+    dir: .
+    subdir: .
+  job:
+    chdir: false

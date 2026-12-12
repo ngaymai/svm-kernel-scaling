@@ -1,0 +1,12 @@
+# Logistic Regression đa lớp (multinomial). Baseline tuyến tính.
+name: logreg
+params_status: default        # experiment/<dataset>_logreg.yaml đổi thành tuned
+hparams:
+  C: 1.0
+search_space:                 # để báo cáo tự lấy; tune trên val (playbook §4)
+  C: "2^[-5:15:2]"
+steps:
+  - _target_: sklearn.linear_model.LogisticRegression
+    C: ${model.hparams.C}
+    max_iter: 1000
+    tol: 1.0e-4

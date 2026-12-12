@@ -1,0 +1,6 @@
+# E1 / E6: scaling theo n. null trong n_grid = toàn bộ pool; n lớn hơn pool tự bị bỏ.
+name: scaling
+split_part: test          # đánh giá trên test (chỉ để báo cáo)
+n_grid: [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, null]
+seeds: [0, 1, 2]
+timeout_s: 3600           # quá giờ: dừng job, bỏ các n lớn hơn của cùng (mô hình, seed)

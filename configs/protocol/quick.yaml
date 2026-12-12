@@ -1,0 +1,6 @@
+# Chạy nhanh để kiểm tra một config trước khi chạy thật (vài phút).
+name: quick
+split_part: test
+n_grid: [1000, 5000]
+seeds: [0]
+timeout_s: 300

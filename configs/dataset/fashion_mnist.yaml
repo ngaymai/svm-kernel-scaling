@@ -6,4 +6,5 @@ split_seed: 0
 val_size: 10000
 n_features: 784
 n_classes: 10
-gamma: null   # điền sau bước tuning
+gamma: 0.0012755102040816326  # = 1/784, tức γ="scale" sau StandardScaler. Thay bằng γ* sau bước tuning
+gamma_status: default        # default | tuned

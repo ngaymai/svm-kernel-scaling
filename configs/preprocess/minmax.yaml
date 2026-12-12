@@ -1,0 +1,4 @@
+# Ablation E5: đưa mọi cột về [0, 1].
+name: minmax
+steps:
+  - _target_: sklearn.preprocessing.MinMaxScaler

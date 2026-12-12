@@ -213,7 +213,7 @@ steps:                           # KHÔNG thêm StandardScaler ở đây
 python -m svmscale.run model=rff_custom dataset=covtype --cfg job
 ```
 ```powershell
-pytest tests/test_configs.py
+pytest tests/unit/test_configs.py
 ```
 ```powershell
 python -m svmscale.run model=rff_custom dataset=covtype protocol=quick
@@ -358,4 +358,4 @@ Muốn thay đổi một file không thuộc phần mình: mở Issue mô tả n
 | Kết quả không thấy trong `results/` | Máy này chưa có `configs/local/default.yaml` trỏ `paths.results` vào `results/`, nên kết quả vào `results_local/` | Xem `results_local/`; số liệu chính thức chạy ở máy chính |
 | PowerShell báo lỗi cú pháp hoặc Hydra nhận sai giá trị | Thiếu ngoặc kép quanh giá trị có `,` `[` `(` `$` | Bọc cả cụm `key=value` trong ngoặc kép |
 | `split_sha256 không khớp` khi evaluate | Checkpoint được train trên split khác | Export lại bằng `protocol=export` trên phiên bản repo hiện tại |
-| `MemoryError` với mô hình biến đổi đặc trưng | n × D quá lớn cho số worker hiện tại | Giảm `protocol.n_workers`, trả về float32, xem playbook §5.4 |
+| `MemoryError` với mô hình biến đổi đặc trưng | n × D quá lớn cho số worker hiện tại | Giảm `n_workers` (vd `n_workers=2` trên dòng lệnh), trả về float32, xem playbook §5.4 |

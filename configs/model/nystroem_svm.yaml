@@ -1,0 +1,19 @@
+# Xấp xỉ Nyström (Williams & Seeger 2001) với m điểm mốc + SVM tuyến tính.
+name: nystroem_svm
+params_status: default
+hparams:
+  C: 1.0
+  n_components: 1000
+search_space:
+  C: "2^[-5:15:2]"
+  n_components: [500, 1000, 2000, 4000]
+steps:
+  - _target_: sklearn.kernel_approximation.Nystroem
+    kernel: rbf
+    gamma: ${dataset.gamma}   # PHẢI truyền tường minh: mặc định của Nystroem là 1/n_features
+    n_components: ${model.hparams.n_components}
+  - _target_: sklearn.svm.LinearSVC
+    C: ${model.hparams.C}
+    dual: false
+    max_iter: 5000
+    tol: 1.0e-4

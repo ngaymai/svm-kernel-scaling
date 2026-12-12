@@ -1,0 +1,4 @@
+# Mặc định: chuẩn hóa mọi cột về trung bình 0, phương sai 1 (playbook §2.5, bắt buộc với kernel RBF).
+name: standard
+steps:
+  - _target_: sklearn.preprocessing.StandardScaler

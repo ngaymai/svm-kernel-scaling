@@ -75,6 +75,7 @@ svm-kernel-scaling/
 │   │
 │   └── utils/
 │       ├── hashing.py          # hash ổn định cho dict và file
+│       ├── issues.py           # Issue, ConfigError: lỗi/cảnh báo config dễ đọc
 │       └── logging.py          # cấu hình log chung
 │
 ├── tests/
@@ -189,14 +190,24 @@ def nested_subsample(y_pool: np.ndarray, n: int | None, seed: int) -> np.ndarray
 ### models
 
 ```python
+# config.py  (cấp gốc của package; tầng dưới không import Hydra)
+def config_dir() -> Path                        # $SVMSCALE_CONFIG_DIR, ./configs, hoặc configs/ của repo
+def compose(overrides=()) -> DictConfig         # ghép như dòng lệnh; dùng trong test và công cụ
+def to_plain(cfg) -> dict                       # giải ${...}, bỏ khóa hydra, paths thành tuyệt đối
+def validate(cfg) -> list[Issue]                # schema từng nhóm + hparams không được dùng + builder.validate
+def load(cfg) -> tuple[dict, list[Issue]]       # lỗi → ConfigError liệt kê tất cả
+def config_hash(plain) -> str                   # hash dataset + preprocess + model
+```
+
+```python
 # builder.py
 def build_pipeline(preprocess_steps: list[dict], model_steps: list[dict], seed: int) -> Pipeline
     """instantiate từng bước theo _target_; bước nào có tham số random_state thì gán = seed."""
-def validate(cfg: dict) -> list[Issue]
+def validate(cfg: dict) -> list[Issue]       # cfg: dict đã giải, dùng preprocess + model
     """Dựng thử, không fit. Issue gồm: file config, chỉ số bước, thông điệp, gợi ý.
     Bắt: không import được class, tham số không tồn tại, thiếu ${...},
     cảnh báo: có tham số 'seed' mà không có 'random_state', có scaler trong model.steps."""
-def source_hash(model_steps: list[dict]) -> str
+def source_hash(*step_lists: list[dict]) -> str
     """Hash các file trong package svmscale.models mà _target_ trỏ tới (rỗng nếu chỉ dùng sklearn)."""
 ```
 
@@ -276,7 +287,7 @@ configs/
 ├── paths/default.yaml   # root, data, results, checkpoints [LHT]
 ├── local/               # <tên>.yaml riêng từng máy, KHÔNG commit; có local/example.yaml để copy [LHT]
 ├── dataset/             # covtype.yaml, fashion_mnist.yaml, toy.yaml
-├── preprocess/          # standard.yaml, none.yaml, minmax.yaml, continuous_only.yaml
+├── preprocess/          # standard.yaml, none.yaml, minmax.yaml, standard_continuous.yaml (chỉ Covertype)
 ├── model/               # logreg, linear_svm, rbf_svm, rff_svm, nystroem_svm, mlp
 ├── protocol/            # scaling, tuning, ablation, quick, smoke (+ export, evaluate ở giai đoạn 2)
 └── experiment/          # <dataset>_<model>.yaml: tham số đã tune
@@ -286,12 +297,13 @@ Schema tối thiểu của từng nhóm (`config.py` kiểm tra khi khởi độ
 
 | Nhóm | Khóa bắt buộc |
 |---|---|
-| `dataset` | `name`, `split_type` (`known`/`random`), `split_seed`, `val_size`, `gamma`; `test_size` chỉ khi `random` |
+| `dataset` | `name`, `split_type` (`known`/`random`), `split_seed`, `val_size`, `gamma`; `test_size` chỉ khi `random`; tùy chọn `gamma_status` (`default`/`tuned`), `loader_options` |
 | `paths` | `root`, `data`, `results`, `checkpoints` |
 | `local` (tùy chọn) | `host_label`, `n_workers`; có thể ghi đè `paths.*` |
 | `preprocess` | `name`, `steps` (list, có thể rỗng) |
 | `model` | `name`, `params_status` (`default`/`tuned`), `hparams` (dict), `steps` (list, mỗi bước có `_target_`); tùy chọn `search_space` |
-| `protocol` | `name`, `n_grid`, `seeds`, `timeout_s`, `n_workers`, `split_part` (`test` hoặc `val`) |
+| `protocol` | `name`, `split_part` (`test` hoặc `val`), `n_grid` (null = cả pool), `seeds`, `timeout_s` |
+| cấp gốc (`config.yaml`) | `host_label`, `n_workers`, `rerun`, `dry_run`, `save_predictions` |
 
 `config_hash` = hash của `dataset` + `preprocess` + `model` đã giải. `protocol` không nằm trong hash vì nó chỉ quyết định *chạy những job nào*, không đổi kết quả của một job.
 

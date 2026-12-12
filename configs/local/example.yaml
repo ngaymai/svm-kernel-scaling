@@ -1,0 +1,11 @@
+# @package _global_
+# Cấu hình RIÊNG của máy này. Copy thành configs/local/default.yaml rồi sửa.
+# File default.yaml không được commit (xem .gitignore).
+
+host_label: nghia-laptop      # tên máy ghi vào CSV và báo cáo; không dùng tên thật của người
+n_workers: 4                  # số job song song: <= số nhân vật lý, và đủ RAM cho mỗi job
+
+# Bỏ comment nếu cần:
+# paths:
+#   data: D:/datasets/svmscale          # để dữ liệu ở ổ khác
+#   results: ${paths.root}/results       # CHỈ máy được giao chạy chính thức mới trỏ vào results/

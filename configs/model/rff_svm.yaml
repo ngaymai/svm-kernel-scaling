@@ -1,0 +1,19 @@
+# Random Fourier Features (Rahimi & Recht 2007) + SVM tuyến tính.
+# D = n_components. Bộ nhớ đặc trưng ~ n x D x 4 byte (playbook §5.4).
+name: rff_svm
+params_status: default
+hparams:
+  C: 1.0
+  n_components: 1000
+search_space:
+  C: "2^[-5:15:2]"
+  n_components: [500, 1000, 2000, 4000]
+steps:
+  - _target_: sklearn.kernel_approximation.RBFSampler
+    gamma: ${dataset.gamma}   # PHẢI truyền tường minh: mặc định của RBFSampler là 1.0
+    n_components: ${model.hparams.n_components}
+  - _target_: sklearn.svm.LinearSVC
+    C: ${model.hparams.C}
+    dual: false
+    max_iter: 5000
+    tol: 1.0e-4

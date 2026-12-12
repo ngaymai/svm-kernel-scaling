@@ -7,6 +7,7 @@ val_size: 500
 n_features: 20
 n_classes: 3
 gamma: 0.05
+gamma_status: default
 loader_options:      # truyền thẳng vào loader; thuộc spec nên đổi thì phải chia lại
   n_samples: 3000
   n_features: 20

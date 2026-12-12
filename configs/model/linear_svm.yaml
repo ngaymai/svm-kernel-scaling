@@ -1,0 +1,13 @@
+# SVM tuyến tính (liblinear). dual=false vì n >> d (playbook §3).
+name: linear_svm
+params_status: default
+hparams:
+  C: 1.0
+search_space:
+  C: "2^[-5:15:2]"
+steps:
+  - _target_: sklearn.svm.LinearSVC
+    C: ${model.hparams.C}
+    dual: false
+    max_iter: 5000
+    tol: 1.0e-4

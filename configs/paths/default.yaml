@@ -1,0 +1,6 @@
+# Mọi đường dẫn của dự án. Đường dẫn tương đối được tính từ thư mục chạy lệnh (gốc repo).
+# Đổi riêng cho máy này: ghi đè trong configs/local/default.yaml.
+root: ${oc.env:SVMSCALE_ROOT,.}
+data: ${paths.root}/data
+results: ${paths.root}/results_local   # mặc định an toàn: chạy thử không lẫn vào số liệu báo cáo
+checkpoints: ${paths.root}/checkpoints
