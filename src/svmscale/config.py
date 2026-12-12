@@ -37,7 +37,9 @@ TOP_LEVEL: list[str] = [
     "dry_run",
     "save_predictions",
 ]
-HASHED_GROUPS = ("dataset", "preprocess", "model")
+# Dataset keys that define the data a job sees (the split); gamma reaches the hash only
+# through the model steps that use it.
+SPLIT_KEYS = ("name", "split_type", "split_seed", "val_size", "test_size", "loader_options")
 
 _HPARAM_REF = re.compile(r"\$\{model\.hparams\.([A-Za-z0-9_]+)")
 _DATASET_GAMMA_REF = "${dataset.gamma}"
@@ -80,11 +82,24 @@ def to_plain(cfg: DictConfig) -> dict[str, Any]:
 
 
 def config_hash(plain: Mapping[str, Any]) -> str:
-    """Hash of what determines a job's result: dataset + preprocess + model.
+    """Hash of what determines a job's result: the data split, the preprocessing steps and the
+    model steps, all with ``${...}`` resolved.
 
-    ``protocol`` is excluded: it only decides which jobs (n, seed) run, not their results.
+    Deliberately excluded, because they do not change what is fitted:
+    - ``protocol`` (it only decides which (n, seed) jobs run);
+    - descriptive keys: ``model.name``, ``params_status``, ``search_space``, ``hparams`` (their
+      values are already inside the steps), ``dataset.gamma_status``, ``n_features``...;
+    - ``dataset.gamma`` itself: it enters through the steps of kernel models only, so retuning
+      gamma does not invalidate the linear baselines.
     """
-    return stable_hash({g: plain[g] for g in HASHED_GROUPS})
+    ds = plain["dataset"]
+    return stable_hash(
+        {
+            "split": {k: ds.get(k) for k in SPLIT_KEYS},
+            "preprocess": plain["preprocess"]["steps"],
+            "model": plain["model"]["steps"],
+        }
+    )
 
 
 # --------------------------------------------------------------------------- validation

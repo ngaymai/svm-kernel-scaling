@@ -25,7 +25,6 @@ venv/
 
 # Results: only CSVs, figures and environment snapshots in results/ are committed
 results_local/
-results/preds/
 results/runs/
 results/models/
 /checkpoints/

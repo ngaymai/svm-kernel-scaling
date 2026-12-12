@@ -30,7 +30,8 @@ def _row(model, n, seed, **kw):
         "balanced_acc": 0.45,
         "t_fit_s": 1e-4 * n,
         "t_pred_s": 0.01,
-        "peak_mem_mb": 100 + n / 100,
+        "peak_mem_mb": 300 + n / 100,
+        "peak_fit_mem_mb": 100 + n / 100,
         "host": "may-a",
         "timestamp": f"2026-12-12T00:00:{seed:02d}+00:00",
     }
@@ -185,7 +186,9 @@ def test_compare_to_reference_uses_predictions(tmp_path):
         for seed in range(5):
             pred = np.where(rng.random(len(y)) < err, (y + 1) % 3, y)
             if seed == 0:
-                save_predictions(preds_path(results, PROTO, DS, model, 100, 0), pred)
+                save_predictions(preds_path(results, PROTO, DS, model, "c1", 100, 0), pred)
+                # a stale file from another configuration must not be picked up
+                save_predictions(preds_path(results, PROTO, DS, model, "old", 100, 0), y)
             rows.append(_row(model, 100, seed, acc=float((pred == y).mean())))
     _write(results, rows)
     df = load_results(results, PROTO, DS)

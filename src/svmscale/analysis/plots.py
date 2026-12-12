@@ -66,7 +66,8 @@ METRIC_LABEL = {
     "balanced_acc": "Balanced accuracy",
     "t_fit_s": "Training time (s)",
     "t_pred_s": "Prediction time on the test set (s)",
-    "peak_mem_mb": "Peak memory (MB)",
+    "peak_mem_mb": "Peak memory, fit + predict (MB)",
+    "peak_fit_mem_mb": "Peak memory during training (MB)",
     "n_sv": "Number of support vectors",
 }
 
@@ -239,9 +240,14 @@ def plot_time_vs_n(df: pd.DataFrame, metric: str = "t_fit_s") -> Figure:
 
 
 def plot_memory_vs_n(df: pd.DataFrame, ram_gb: float | None = None) -> Figure:
-    """F3: peak memory versus n (log-log), with a horizontal line at the machine's RAM."""
-    fig, ax = _new_fig("Peak memory vs n")
-    s = _lines(ax, df, "peak_mem_mb")
+    """F3: peak memory during training versus n (log-log), with a line at the machine's RAM.
+
+    Uses ``peak_fit_mem_mb`` (peak at the end of fit), not ``peak_mem_mb``: the latter includes
+    predicting the whole test set, which for RFF/Nystroem allocates n_test x D and would hide the
+    training cost. A predict timeout still has a valid training peak, so those rows count too.
+    """
+    fig, ax = _new_fig("Peak training memory vs n")
+    s = _lines(ax, df, "peak_fit_mem_mb", ("ok", "timeout"))
     _reference_slopes(ax, s)
     if ram_gb:
         ax.axhline(ram_gb * 1024, color=INK_2, linewidth=1, linestyle="--")
@@ -250,7 +256,7 @@ def plot_memory_vs_n(df: pd.DataFrame, ram_gb: float | None = None) -> Figure:
                     xytext=(4, -10), textcoords="offset points")  # fmt: skip
     _n_axis(ax, df)
     ax.set_yscale("log")
-    ax.set_ylabel(METRIC_LABEL["peak_mem_mb"])
+    ax.set_ylabel(METRIC_LABEL["peak_fit_mem_mb"])
     _legend(ax)
     fig.tight_layout()
     return fig
@@ -319,13 +325,22 @@ FIGURES = {
     "F7_t_pred_vs_n": lambda df, ram: plot_time_vs_n(df, "t_pred_s"),
     "F7_n_sv_vs_n": lambda df, ram: plot_n_sv_vs_n(df),
 }
-SUMMARY_METRICS = ["acc", "macro_f1", "balanced_acc", "t_fit_s", "t_pred_s", "peak_mem_mb", "n_sv"]
+SUMMARY_METRICS = [
+    "acc",
+    "macro_f1",
+    "balanced_acc",
+    "t_fit_s",
+    "t_pred_s",
+    "peak_fit_mem_mb",
+    "peak_mem_mb",
+    "n_sv",
+]
 
 
 def summary_table(df: pd.DataFrame) -> pd.DataFrame:
     """Numbers behind every figure: mean and std per (model, n), plus job counts by status."""
     parts = []
-    for m in SUMMARY_METRICS:
+    for m in (m for m in SUMMARY_METRICS if m in df):
         s = summarize(df, m).rename(columns={"mean": f"{m}_mean", "std": f"{m}_std"})
         parts.append(s.drop(columns="count").set_index(["model", "n_train"]))
     table = pd.concat(parts, axis=1)

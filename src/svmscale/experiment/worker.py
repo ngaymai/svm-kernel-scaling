@@ -4,8 +4,9 @@ Talks to the executor through one end of a ``multiprocessing.Pipe``, in this ord
 
 1. ``("started", None)``: data loaded, fit begins. The fit timeout starts here, so process
    start-up and library imports are not counted.
-2. ``("fitted", {t_fit_s, t_fit_cpu_s, ...})``: fit done, predict begins. The predict timeout
-   starts here; if predict times out, the executor still records the fit time.
+2. ``("fitted", {t_fit_s, t_fit_cpu_s, peak_fit_mem_mb, ...})``: fit done, predict begins.
+   The predict timeout starts here; if predict times out, the executor still records the fit
+   time and the training peak.
 3. ``("result", dict)``: the result; ``status`` is ``ok`` or ``error``.
 
 Never raises: every failure becomes ``status=error`` with a shortened traceback.
@@ -63,7 +64,8 @@ def _run(payload: dict[str, Any], conn: Any) -> dict[str, Any]:
         "t_fit_s": t_fit.elapsed,
         "t_fit_cpu_s": t_fit.cpu,
         "baseline_mem_mb": baseline,
-        "peak_mem_mb": peak_rss_mb(),
+        # peak up to the end of fit: the training cost, before predict allocates anything
+        "peak_fit_mem_mb": peak_rss_mb(),
         "converged": conv.converged,
     }
     conn.send(("fitted", fit_info))
@@ -74,6 +76,7 @@ def _run(payload: dict[str, Any], conn: Any) -> dict[str, Any]:
         "status": "ok",
         **fit_info,
         "t_pred_s": t_pred.elapsed,
+        # peak of the whole job, including predict on the evaluation set
         "peak_mem_mb": peak_rss_mb(),
         **classification_metrics(y_eval, y_pred),
         **model_stats(model),

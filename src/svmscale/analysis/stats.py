@@ -4,7 +4,9 @@
 
 Two tests, depending on the available data:
 - **McNemar** on predictions for the same test set at one seed (seed 0 by default). Works even
-  when an expensive model (SVC) only has 1-3 seeds.
+  when an expensive model (SVC) only has 1-3 seeds. The prediction files are the ones written by
+  the exact rows being compared (matched by ``config_hash``); if seed 0 is not ``ok`` for either
+  model at that n, McNemar is left empty for that n.
 - **Paired t-test** on per-seed accuracy (paired by seed). Only with **at least 5 common seeds**;
   with 3 seeds the test is unreliable (and Wilcoxon with 3 seeds can never reach p < 0.05).
 
@@ -107,6 +109,28 @@ def holm(pvalues: pd.Series) -> pd.Series:
     return out
 
 
+def _preds_for(
+    rows: pd.DataFrame,
+    results_root: str | Path,
+    protocol: str,
+    dataset: str,
+    model: str,
+    n: float,
+    seed: int,
+) -> Path | None:
+    """Prediction file of the ok row (model, n, seed) in ``rows``; ``None`` if absent."""
+    match = rows[(rows["n_train"] == n) & (rows["seed"] == seed)]
+    if match.empty:
+        return None
+    path = preds_path(
+        results_root, protocol, dataset, model, str(match.iloc[-1]["config_hash"]), int(n), seed
+    )
+    if not path.exists():
+        log.warning("Missing predictions for %s n=%d seed=%d: %s", model, int(n), seed, path)
+        return None
+    return path
+
+
 def compare_to_reference(
     df: pd.DataFrame,
     reference: str,
@@ -136,9 +160,9 @@ def compare_to_reference(
                 t = paired_ttest(a[seeds].to_numpy(), r[seeds].to_numpy())
                 row.update({f"ttest_{k}": v for k, v in t.items() if k != "n_seeds"})
 
-            pa = preds_path(results_root, protocol, dataset, model, int(n), mcnemar_seed)
-            pr = preds_path(results_root, protocol, dataset, reference, int(n), mcnemar_seed)
-            if pa.exists() and pr.exists():
+            pa = _preds_for(other, results_root, protocol, dataset, model, n, mcnemar_seed)
+            pr = _preds_for(ref, results_root, protocol, dataset, reference, n, mcnemar_seed)
+            if pa is not None and pr is not None:
                 if y_true is None:
                     y_true = np.asarray(load_part(dataset, "test", data_root, mmap=False)[1])
                 m = mcnemar_test(y_true, np.load(pa), np.load(pr))

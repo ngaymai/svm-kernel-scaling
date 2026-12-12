@@ -110,6 +110,31 @@ def test_config_hash_tracks_results_not_protocol():
     assert config_hash(base) != config_hash(other_c)
 
 
+def test_config_hash_ignores_descriptive_keys():
+    """Editing labels or documentation must not invalidate finished results."""
+    base = config_hash(to_plain(compose(["model=rbf_svm"])))
+    for ov in (
+        "model.params_status=tuned",
+        "model.search_space.C=anything",
+        "dataset.gamma_status=default",
+        "dataset.n_classes=99",
+    ):
+        assert config_hash(to_plain(compose(["model=rbf_svm", ov]))) == base, ov
+
+
+def test_gamma_changes_kernel_models_only():
+    for model, changes in (("rbf_svm", True), ("rff_svm", True), ("logreg", False)):
+        a = config_hash(to_plain(compose([f"model={model}"])))
+        b = config_hash(to_plain(compose([f"model={model}", "dataset.gamma=0.5"])))
+        assert (a != b) is changes, model
+
+
+def test_split_and_preprocess_change_the_hash():
+    base = config_hash(to_plain(compose(["model=logreg"])))
+    for ov in ("dataset.split_seed=1", "preprocess=none"):
+        assert config_hash(to_plain(compose(["model=logreg", ov]))) != base, ov
+
+
 def test_misspelled_hparam_is_an_error():
     cfg = compose(["model=rff_svm", "+model.hparams.n_component=2000"])
     issues = validate(cfg)

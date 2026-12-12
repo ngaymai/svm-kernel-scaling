@@ -10,8 +10,10 @@ Peak RSS by operating system:
 - macOS: ``ru_maxrss``, **bytes**.
 
 Reading the numbers: ``baseline_mem_mb`` is the RSS just before ``fit`` (Python, libraries and
-training data); ``peak_mem_mb`` is the peak of the whole process. The algorithm's own extra
-memory is roughly ``peak_mem_mb - baseline_mem_mb``.
+training data); ``peak_fit_mem_mb`` is the process peak at the end of ``fit`` (the training
+cost); ``peak_mem_mb`` is the peak of the whole job, including ``predict`` on the evaluation set
+(which dominates for feature maps: RFF/Nystroem transform all 50k test rows to n_test x D).
+The training algorithm's own extra memory is roughly ``peak_fit_mem_mb - baseline_mem_mb``.
 """
 
 from __future__ import annotations

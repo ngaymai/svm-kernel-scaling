@@ -70,5 +70,7 @@ Heatmap: `results/figures/tuning/covtype/tune_rbf_svm.pdf`.
 | `results/figures/tuning/covtype/tune_<model>.{pdf,png}` | Heatmap (RBF SVM) and curves (linear models) |
 | `configs/dataset/covtype.yaml`, `configs/experiment/covtype_*.yaml` | Where the values are fixed |
 
-The `git_commit` column in these rows refers to commits from before the repository history was
-cleaned up; `src_hash` and `config_hash` identify the exact code and configuration.
+Traceability caveats for these rows: `git_commit` refers to commits from before the repository
+history was cleaned up, and `config_hash` was computed with an earlier hashing scheme (it then also
+covered descriptive keys). The parameter columns (`C`, `gamma`, `preprocess`, `n_train`, `seed`)
+fully identify each configuration. `peak_fit_mem_mb` is empty: it was added after tuning.

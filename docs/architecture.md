@@ -268,7 +268,7 @@ def model_stats(model) -> dict    # n_sv, n_params, n_iter, D_or_m (n_components
 SCHEMA: list[str]            # fixed column list
 DONE_STATUSES = {ok, timeout, skipped, skipped_oom_budget, pretrained}   # error is retried
 def result_path(root, protocol, dataset, model) -> Path   # <root>/<protocol>/<dataset>/<model>.csv
-def preds_path(root, protocol, dataset, model, n_train, seed) -> Path
+def preds_path(root, protocol, dataset, model, config_hash, n_train, seed) -> Path
 def save_predictions(path, y_pred) -> None
 class ResultStore:
     def __init__(self, path: Path): ...      # header differs from SCHEMA -> SchemaMismatchError
@@ -346,8 +346,12 @@ Minimal schema per group (checked by `config.py` at start-up):
 | `protocol` | `name`, `split_part` (`test` or `val`), `n_grid` (null = whole pool), `seeds`, `timeout_s` |
 | top level (`config.yaml`) | `host_label`, `n_workers`, `threads_per_job`, `rerun`, `dry_run`, `save_predictions` |
 
-`config_hash` = hash of the resolved `dataset` + `preprocess` + `model`. `protocol` is not part of
-it: it only decides *which jobs run*, not the result of any one job.
+`config_hash` = hash of what is actually fitted: the split keys of `dataset` (name, split type,
+seed, sizes, loader options), the resolved `preprocess.steps` and the resolved `model.steps`.
+Descriptive keys (`name`, `params_status`, `search_space`, `gamma_status`, ...) and `protocol` are
+left out, so editing documentation never invalidates finished results. `dataset.gamma` reaches
+the hash only through the steps of kernel models, so retuning gamma does not rerun the linear
+baselines.
 
 **Shared gamma.** Every kernel model reads `gamma: ${dataset.gamma}`. SVC, `RBFSampler` and
 `Nystroem` have different default gammas, so passing it explicitly is what makes them
@@ -386,12 +390,16 @@ Full examples of each file: [`integration_guide.md`](integration_guide.md), sect
 ```
 <paths.results>/              # results/ (official) or results_local/ (default), see section 5
 ├── <protocol>/<dataset>/<model.name>.csv                 # one row per job
-├── preds/<protocol>/<dataset>/<model>_n<n>_s<seed>.npy   # NOT committed (large); for McNemar
+├── preds/<protocol>/<dataset>/<model>_<config_hash>_n<n>_s<seed>.npy   # committed (int16, ~100 KB); McNemar
 ├── env/env_<hash>.json                                   # machine and environment snapshots
 ├── figures/<protocol>/<dataset>/
 └── tables/<protocol>/<dataset>/
 ```
 - One CSV per model, so two people running different models never conflict when merging.
+- New columns are only appended at the end of the schema; `ResultStore` upgrades older files in
+  place (new columns empty).
+- Memory: `baseline_mem_mb` (before fit), `peak_fit_mem_mb` (peak at the end of fit, used for
+  F3) and `peak_mem_mb` (whole job, including predict on the test set).
 - Skip key: `key = hash(config_hash, src_hash, split_part, n_train, seed)`.
 - Rows are appended and flushed after each job: a crash loses only the running jobs.
 - **A `<protocol>/<dataset>/` directory holds results from one `host` only.** `analysis/load.py`

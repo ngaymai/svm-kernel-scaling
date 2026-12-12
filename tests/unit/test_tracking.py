@@ -55,6 +55,21 @@ def test_reopen_reads_existing_rows(store):
     assert again.hosts() == {"may-a"}
 
 
+def test_old_file_missing_trailing_columns_is_upgraded(tmp_path):
+    """A file written before a column was appended to SCHEMA keeps its rows and gains the column."""
+    old = SCHEMA[:-1]
+    row = ["a" if c == "key" else "ok" if c == "status" else "" for c in old]
+    path = tmp_path / "old.csv"
+    path.write_text(",".join(old) + "\n" + ",".join(row) + "\n", encoding="utf-8")
+
+    store = ResultStore(path)
+    assert store._read_header() == SCHEMA
+    assert store.done_keys() == {"a"}
+    assert store.rows()[0][SCHEMA[-1]] == ""
+    store.append({"key": "b", "status": "ok", SCHEMA[-1]: 1.5})
+    assert store.rows()[1][SCHEMA[-1]] == "1.5"
+
+
 def test_schema_mismatch_is_refused(tmp_path):
     path = tmp_path / "old.csv"
     path.write_text("key,status,acc\na,ok,0.5\n", encoding="utf-8")
@@ -69,9 +84,9 @@ def test_values_with_commas_and_newlines_roundtrip(store):
 
 
 def test_save_predictions(tmp_path):
-    p = preds_path(tmp_path, "scaling", "toy", "logreg", 1000, 2)
+    p = preds_path(tmp_path, "scaling", "toy", "logreg", "abcdef0123456789", 1000, 2)
     save_predictions(p, np.array([0, 1, 2]))
-    assert p.name == "logreg_n1000_s2.npy"
+    assert p.name == "logreg_abcdef0123_n1000_s2.npy"
     assert np.load(p).tolist() == [0, 1, 2]
 
 

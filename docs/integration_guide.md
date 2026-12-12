@@ -340,7 +340,8 @@ than one configuration of the same model (only the latest `config_hash` is kept)
 | `status` | `ok`, `timeout` (time limit exceeded), `skipped` (a smaller n already timed out), `skipped_oom_budget`, `error`, `pretrained` |
 | `acc`, `macro_f1`, `balanced_acc` | Measured on the fixed test set (val set under `protocol=tuning`) |
 | `t_fit_s`, `t_pred_s` | Training and prediction time in seconds |
-| `peak_mem_mb`, `baseline_mem_mb` | Peak process memory and memory after loading data; the model's share is the difference |
+| `peak_fit_mem_mb`, `baseline_mem_mb` | Peak process memory at the end of training, and memory after loading data; training's own share is the difference (figure F3) |
+| `peak_mem_mb` | Peak of the whole job, including predicting the test set (much larger for RFF/Nyström) |
 | `n_sv` | Number of support vectors (SVC only) |
 | `converged` | `false` when the solver hit its iteration limit |
 | `params_status` | `tuned` or `default` |

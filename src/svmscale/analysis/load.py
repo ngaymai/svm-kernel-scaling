@@ -35,6 +35,7 @@ NUMERIC = [
     "t_fit_cpu_s",
     "t_pred_s",
     "peak_mem_mb",
+    "peak_fit_mem_mb",
     "baseline_mem_mb",
     "n_sv",
     "n_params",

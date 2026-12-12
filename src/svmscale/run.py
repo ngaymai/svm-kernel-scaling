@@ -122,6 +122,7 @@ def run(plain: dict[str, Any]) -> int:
                     proto["name"],
                     ds["name"],
                     model["name"],
+                    c_hash,
                     job.n_train,
                     job.seed,
                 )

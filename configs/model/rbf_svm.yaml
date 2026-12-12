@@ -5,8 +5,8 @@ params_status: default
 hparams:
   C: 1.0
 search_space:
-  C: "2^[-5:15:2]"
-  gamma: "gamma* x 2^[-4:4:1]"   # gamma is tuned at the dataset level (configs/dataset/<ds>.yaml)
+  C: "2^[-1:11:2]"                # grid used for Covertype (report/tuning_covtype.md)
+  gamma: "(1/d) x 2^[-2:6:2]"     # tuned here, stored at the dataset level (configs/dataset/<ds>.yaml)
 steps:
   - _target_: sklearn.svm.SVC
     kernel: rbf

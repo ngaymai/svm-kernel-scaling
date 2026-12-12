@@ -6,13 +6,15 @@ running different models never edit the same file.
 Only the **main process** (executor) writes; child processes send results back through a pipe.
 Each row is flushed and ``fsync``-ed immediately, so a crash loses only the running jobs.
 
-Columns are fixed in ``SCHEMA``. If the schema changes, old files must be migrated;
-``ResultStore`` refuses to append to a file with a different header.
+Columns are fixed in ``SCHEMA``. New columns are only ever appended at the end: a file whose
+header is a prefix of ``SCHEMA`` is upgraded in place (new columns left empty). Any other header
+difference is refused with ``SchemaMismatchError``.
 """
 
 from __future__ import annotations
 
 import csv
+import logging
 import os
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -46,7 +48,7 @@ SCHEMA: list[str] = [
     "t_fit_reported_s",  # only when status=pretrained
     "t_fit_cpu_s",
     "t_pred_s",
-    "peak_mem_mb",
+    "peak_mem_mb",  # peak of the whole job (fit + predict)
     "baseline_mem_mb",
     "n_sv",
     "n_params",
@@ -61,7 +63,11 @@ SCHEMA: list[str] = [
     "git_commit",
     "env_file",
     "timestamp",
+    # added after the first results: old files are upgraded in place (see ResultStore)
+    "peak_fit_mem_mb",  # peak at the end of fit: the training memory, used for figure F3
 ]
+
+log = logging.getLogger(__name__)
 
 DONE_STATUSES = frozenset({"ok", "timeout", "skipped", "skipped_oom_budget", "pretrained"})
 """Jobs with one of these statuses count as finished and are not rerun.
@@ -77,10 +83,21 @@ def result_path(root: str | Path, protocol: str, dataset: str, model: str) -> Pa
 
 
 def preds_path(
-    root: str | Path, protocol: str, dataset: str, model: str, n_train: int, seed: int
+    root: str | Path,
+    protocol: str,
+    dataset: str,
+    model: str,
+    config_hash: str,
+    n_train: int,
+    seed: int,
 ) -> Path:
-    """Where a job's test predictions are saved (for McNemar tests without retraining)."""
-    return Path(root) / "preds" / protocol / dataset / f"{model}_n{n_train}_s{seed}.npy"
+    """Where a job's test predictions are saved (for McNemar tests without retraining).
+
+    The name includes ``config_hash``, so an untuned and a tuned run, or two ablation variants,
+    of the same model never overwrite each other's predictions.
+    """
+    name = f"{model}_{config_hash[:10]}_n{n_train}_s{seed}.npy"
+    return Path(root) / "preds" / protocol / dataset / name
 
 
 def save_predictions(path: str | Path, y_pred: np.ndarray) -> None:
@@ -108,7 +125,9 @@ class ResultStore:
         self.path = Path(path)
         if self.path.exists() and self.path.stat().st_size > 0:
             header = self._read_header()
-            if header != SCHEMA:
+            if header != SCHEMA and header == SCHEMA[: len(header)]:
+                self._upgrade(len(header))
+            elif header != SCHEMA:
                 missing = [c for c in SCHEMA if c not in header]
                 extra = [c for c in header if c not in SCHEMA]
                 raise SchemaMismatchError(
@@ -116,6 +135,19 @@ class ResultStore:
                     f"(missing {missing}, extra {extra}). Migrate the old file to the new "
                     "schema or write new results to another directory."
                 )
+
+    def _upgrade(self, n_old: int) -> None:
+        """Append the missing trailing columns (empty) to every row, then replace the file."""
+        with self.path.open(newline="", encoding="utf-8") as f:
+            rows = list(csv.reader(f))[1:]
+        pad = [""] * (len(SCHEMA) - n_old)
+        tmp = self.path.with_suffix(".csv.tmp")
+        with tmp.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(SCHEMA)
+            writer.writerows(r + pad for r in rows)
+        os.replace(tmp, self.path)
+        log.info("Upgraded %s to the current schema (+%s)", self.path, SCHEMA[n_old:])
 
     def _read_header(self) -> list[str]:
         with self.path.open(newline="", encoding="utf-8") as f:

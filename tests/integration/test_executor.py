@@ -58,7 +58,7 @@ def test_ok_jobs_report_metrics_memory_and_predictions(data_root, tmp_path):
     assert summary.counts == {"ok": 4}
     r = results[(500, 1)]
     assert 0.5 < r["acc"] <= 1
-    assert r["peak_mem_mb"] >= r["baseline_mem_mb"] > 0
+    assert r["peak_mem_mb"] >= r["peak_fit_mem_mb"] >= r["baseline_mem_mb"] > 0
     assert r["n_sv"] > 0 and r["converged"] is True
     assert np.load(tmp_path / "500_1.npy").shape == (500,)  # the toy test set has 500 samples
 
@@ -80,7 +80,8 @@ def test_predict_timeout_keeps_fit_time_and_larger_n(data_root):
         r = results[(n, 0)]
         assert r["status"] == "timeout"
         assert "predict" in r["error"]
-        assert r["t_fit_s"] >= 0 and r["peak_mem_mb"] > 0
+        assert r["t_fit_s"] >= 0 and r["peak_fit_mem_mb"] > 0
+        assert "peak_mem_mb" not in r  # the job was killed during predict: no whole-job peak
     assert summary.counts.get("skipped", 0) == 0
 
 
