@@ -137,6 +137,15 @@ Kết quả có `params_status=default` nên **không lên biểu đồ báo cá
 
 Quy tắc tune (playbook §4): tune trên tập val, n_tune = 10k, cùng ngân sách số cấu hình với các mô hình khác; ghi không gian tìm kiếm vào khóa `search_space` của model config để báo cáo tự lấy.
 
+**Cách tune** (quét lưới trên tập val bằng `protocol=tuning`, rồi xem bảng chọn):
+```powershell
+python -m svmscale.run -m model=rff_svm dataset=covtype protocol=tuning "model.hparams.C=0.5,2,8,32" "model.hparams.n_components=1000,2000,4000"
+```
+```powershell
+python -m svmscale.analysis.tuning --dataset covtype
+```
+Lệnh thứ hai in cấu hình tốt nhất của mỗi mô hình (accuracy trên val; bằng nhau thì lấy cấu hình fit nhanh hơn), ghi `tables/tuning/<ds>/best.csv` và heatmap vào `figures/tuning/<ds>/`. Nếu cảnh báo **điểm tốt nhất nằm ở mép lưới**, mở rộng lưới theo hướng đó rồi quét thêm (job đã chạy được bỏ qua). γ dùng chung của dataset do người phụ trách thí nghiệm scaling chốt; không tự quét `dataset.gamma` cho riêng một mô hình.
+
 ### Kịch bản C: mô hình tự cài đặt
 
 **Bước 1. Viết class** trong `src/svmscale/models/<tên>.py`. Copy từ `templates/model_class.py`:

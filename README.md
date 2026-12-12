@@ -113,5 +113,7 @@ Mọi đường dẫn tính từ thư mục kết quả (`results/` ở chế đ
 | Kiểm định so với SVC | `tables/scaling/<ds>/compare_rbf_svm.csv` | `python -m svmscale.analysis.stats --dataset <ds> --reference rbf_svm` |
 | Số liệu thô | `scaling/<ds>/<model>.csv`, môi trường máy trong `env/` | `python -m svmscale.run -m "model=..." dataset=<ds>` |
 
-Chưa có lệnh (sẽ thêm khi chốt thí nghiệm): tuning (ngày 4), ablation chuẩn hóa và độ nhạy γ
-(ngày 8), các hình của phần xấp xỉ kernel (F5, F6).
+| Tune siêu tham số (heatmap C×γ, bảng chọn) | `figures/tuning/<ds>/tune_<model>.pdf`, `tables/tuning/<ds>/best.csv` | `python -m svmscale.analysis.tuning --dataset <ds>` (lệnh quét: `configs/protocol/tuning.yaml`) |
+
+Chưa có lệnh (sẽ thêm khi chốt thí nghiệm): ablation chuẩn hóa và độ nhạy γ (ngày 8), các hình
+của phần xấp xỉ kernel (F5, F6).

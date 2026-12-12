@@ -125,5 +125,5 @@ def save_snapshot(snap: dict[str, Any], out_dir: str | Path) -> Path:
     path = Path(out_dir) / f"env_{stable_hash(content, length=12)}.json"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(snap, indent=2, ensure_ascii=False), encoding="utf-8")
+        path.write_text(json.dumps(snap, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path

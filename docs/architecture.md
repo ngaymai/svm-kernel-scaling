@@ -71,6 +71,7 @@ svm-kernel-scaling/
 │   │   ├── load.py             # đọc và lọc CSV
 │   │   ├── plots.py            # CLI: python -m svmscale.analysis.plots
 │   │   ├── stats.py            # CLI: python -m svmscale.analysis.stats
+│   │   ├── tuning.py           # CLI: python -m svmscale.analysis.tuning
 │   │   └── report.py           # (giai đoạn 2) CLI: bảng Markdown/LaTeX cho báo cáo
 │   │
 │   └── utils/
@@ -298,6 +299,13 @@ def paired_ttest(acc_a, acc_b) -> dict               # chỉ dùng khi ≥ 5 see
 def holm(pvalues) -> pd.Series
 def compare_to_reference(df, reference, *, results_root, data_root, protocol, dataset) -> pd.DataFrame
 # Ghi vào <root>/tables/<protocol>/<dataset>/compare_<reference>.csv
+
+# tuning.py  CLI: python -m svmscale.analysis.tuning --dataset covtype
+def load_tuning(root, dataset, protocol="tuning") -> pd.DataFrame  # giữ MỌI cấu hình (điểm lưới)
+def best_configs(df, metric="acc") -> pd.DataFrame  # tốt nhất theo val; bằng nhau → fit nhanh hơn;
+                                                    # cột at_edge: tham số mà điểm tốt nhất nằm ở mép lưới
+def plot_heatmap(df, model) -> Figure               # lưới C×γ; plot_curve cho lưới 1 tham số
+# Ghi vào <root>/tables/tuning/<ds>/{best.csv, grid_<model>.csv}, <root>/figures/tuning/<ds>/tune_<model>.*
 ```
 
 ---
@@ -334,7 +342,7 @@ Schema tối thiểu của từng nhóm (`config.py` kiểm tra khi khởi độ
 
 ```yaml
 # configs/local/example.yaml  → copy thành configs/local/default.yaml rồi sửa
-host_label: nghia-laptop        # tên máy ghi vào CSV và báo cáo
+host_label: laptop-i7-9750h     # tên máy theo phần cứng, ghi vào CSV và báo cáo
 n_workers: 4                    # số job song song hợp với CPU/RAM của máy này
 paths:
   data: D:/datasets/svmscale    # tùy chọn: để dữ liệu ở ổ khác
