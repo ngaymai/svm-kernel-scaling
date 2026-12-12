@@ -22,7 +22,9 @@ def test_rss_is_positive_and_peak_not_below_current():
 
 
 def _allocate_and_report(size_mb: int, q) -> None:
-    before = peak_rss_mb()
+    # Mốc là RSS HIỆN TẠI trước khi cấp phát (như baseline_mem_mb của worker), không phải peak
+    # trước đó: trên Linux peak lúc import thư viện có thể đã cao hơn RSS hiện tại.
+    before = current_rss_mb()
     a = np.ones(size_mb * 2**20 // 8)  # ghi thật vào từng trang nhớ
     a.sum()
     del a
@@ -41,7 +43,7 @@ def test_peak_captures_freed_allocation_in_child_process():
     p.start()
     before, after, current = q.get(timeout=120)
     p.join(timeout=60)
-    assert after - before > 250, (before, after)
+    assert after - before > 250, (before, after)  # peak ≥ RSS trước + phần cấp phát
     assert current < after - 200  # đã giải phóng nhưng peak vẫn giữ
 
 
