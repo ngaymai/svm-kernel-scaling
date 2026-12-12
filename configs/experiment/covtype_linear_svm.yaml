@@ -1,0 +1,10 @@
+# @package _global_
+# Tham số đã tune trên val Covertype, n=10k, seed 0 (C 2^[-15:5:2]; mọi cấu hình hội tụ).
+# Nguồn: results/tables/tuning/covtype/best.csv. Lệnh: python -m svmscale.analysis.tuning --dataset covtype
+defaults:
+  - override /dataset: covtype
+  - override /model: linear_svm
+model:
+  params_status: tuned
+  hparams:
+    C: 0.125   # val acc 0.7171

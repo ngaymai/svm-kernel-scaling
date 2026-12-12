@@ -138,7 +138,7 @@ def test_null_gamma_is_an_error():
 
 
 def test_tuned_model_with_default_gamma_warns():
-    cfg = compose(["model=rbf_svm", "model.params_status=tuned"])
+    cfg = compose(["model=rbf_svm", "model.params_status=tuned", "dataset.gamma_status=default"])
     issues = validate(cfg)
     assert not errors(issues)
     assert any(i.where == "dataset.gamma" for i in issues)
