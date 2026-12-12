@@ -4,7 +4,7 @@ So sánh SVM tuyến tính, SVM kernel RBF, Random Fourier Features, Nyström, L
 theo **độ chính xác, thời gian huấn luyện và bộ nhớ** khi kích thước dữ liệu tăng
 (Covertype, Fashion-MNIST).
 
-> Trạng thái: đang dựng source (đã xong bước 4/7 trong `docs/architecture.md`).
+> Trạng thái: đang dựng source (đã xong bước 5/7 trong `docs/architecture.md`).
 
 ## Cài đặt
 
@@ -33,6 +33,17 @@ python -m svmscale.data.prepare --verify
 |---|---|---|---|---|
 | Covertype | tự chia, stratified, seed 0 | 511 012 | 20 000 | 50 000 |
 | Fashion-MNIST | giữ test chuẩn 10k | 50 000 | 10 000 | 10 000 |
+
+## Chạy thí nghiệm
+
+```powershell
+python -m svmscale.run model=rbf_svm dataset=covtype protocol=quick
+```
+
+Xem trước các job mà không chạy: thêm `dry_run=true`. Chạy nhiều mô hình một lần:
+`-m "model=logreg,linear_svm,rbf_svm,rff_svm,nystroem_svm,mlp"`. Cấu hình riêng của máy
+(số job song song, tên máy): copy `configs/local/example.yaml` thành `configs/local/default.yaml`.
+Chi tiết: [`docs/integration_guide.md`](docs/integration_guide.md).
 
 ## Kiểm tra
 

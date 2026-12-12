@@ -122,7 +122,7 @@ python -m svmscale.run experiment=covtype_rbf_svm
         ▼
 [experiment/jobs.plan]  sinh job (n, seed) từ protocol
         │  bỏ job có khóa đã ok trong ResultStore (trừ rerun=true)
-        │  sắp thứ tự: n lớn của mô hình chậm chạy trước
+        │  sắp thứ tự: n tăng dần, các seed xen kẽ (để timeout ở n bỏ được n lớn hơn)
         │  dry_run=true → in bảng job (n, seed, key, đã chạy/chưa) rồi thoát [fast_krr]
         ▼
 [experiment/executor.execute]  ≤ n_workers tiến trình con cùng lúc
@@ -217,24 +217,25 @@ def source_hash(*step_lists: list[dict]) -> str
 # jobs.py
 @dataclass(frozen=True)
 class Job:
-    key: str                 # hash(config_hash, src_hash, n_train, seed)
-    dataset: str
+    key: str        # hash(config_hash, src_hash, split_part, n_train, seed)
     n_train: int
     seed: int
-    cfg: dict                # config đã giải, dict thường
-    mode: Literal["fit", "evaluate"] = "fit"
 
-def plan(cfg: dict, done: set[str], rerun: bool) -> list[Job]
-def describe(jobs: list[Job], done: set[str]) -> str     # bảng in ra khi dry_run=true
+def resolve_n_grid(n_grid, pool_size) -> tuple[list[int], list[int]]   # null → pool; bỏ n > pool
+def plan(*, config_hash, src_hash, split_part, n_values, seeds, done, rerun) -> tuple[todo, all_jobs]
+def describe(all_jobs, todo) -> str                      # bảng in ra khi dry_run=true
 
 # executor.py
-def execute(jobs: list[Job], n_workers: int, timeout_s: float,
-            on_result: Callable[[dict], None]) -> Summary
-    """Lập lịch tiến trình con; timeout → kill; sau timeout ở n thì bỏ các n lớn hơn cùng (config, seed)."""
+def execute(jobs, make_payload, on_result, *, n_workers, timeout_s, threads_per_job=None) -> Summary
+    """Mỗi job một tiến trình spawn mới, giao tiếp qua Pipe. Timeout tính từ khi worker báo
+    'started' (đã nạp dữ liệu). Quá timeout → kill, status=timeout, các job chưa chạy cùng seed với
+    n lớn hơn → status=skipped. Tiến trình con chết bất thường (vd thiếu RAM) → status=error.
+    Luồng BLAS mỗi job đặt qua biến môi trường trước khi spawn (mặc định: nhân vật lý / n_workers)."""
 
 # worker.py
-def run_job(job: dict, queue: mp.Queue) -> None
-    """Hàm chạy trong tiến trình con. Không bao giờ raise ra ngoài: lỗi → status=error kèm traceback rút gọn."""
+def run_job(payload: dict, conn: Connection) -> None
+    """Chạy trong tiến trình con: nạp .npy, lấy tập con, dựng pipeline, gửi 'started', fit, predict,
+    đo, lưu dự đoán, gửi 'result'. Không bao giờ raise: lỗi → status=error kèm traceback rút gọn."""
 
 # measure.py   (gọi bên trong tiến trình con của job)
 class Timer: ...             # context manager: .elapsed (perf_counter), .cpu (process_time)

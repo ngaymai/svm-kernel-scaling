@@ -1,0 +1,89 @@
+"""Chạy thật các tiến trình con trên dữ liệu toy: kết quả, timeout, lỗi, bỏ n lớn."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from svmscale.config import config_dir
+from svmscale.data.prepare import load_dataset_config
+from svmscale.data.splits import SplitSpec, make_split
+from svmscale.experiment.executor import execute
+from svmscale.experiment.jobs import Job, plan
+
+pytestmark = pytest.mark.integration
+
+SCALER = [{"_target_": "sklearn.preprocessing.StandardScaler"}]
+
+
+@pytest.fixture(scope="module")
+def data_root(tmp_path_factory):
+    root = tmp_path_factory.mktemp("data")
+    make_split(SplitSpec.from_config(load_dataset_config("toy", config_dir() / "dataset")), root)
+    return root
+
+
+def _run(data_root, model_steps, n_values, seeds=(0,), timeout_s=60.0, n_workers=2, preds=None):
+    todo, _ = plan(
+        config_hash="h", src_hash="", split_part="test", n_values=n_values, seeds=seeds, done=set()
+    )
+    results: dict[tuple[int, int], dict] = {}
+
+    def payload(job: Job) -> dict:
+        return {
+            "dataset": "toy",
+            "data_root": str(data_root),
+            "split_part": "test",
+            "n_train": job.n_train,
+            "seed": job.seed,
+            "preprocess_steps": SCALER,
+            "model_steps": model_steps,
+            "preds_path": None if preds is None else str(preds / f"{job.n_train}_{job.seed}.npy"),
+        }
+
+    summary = execute(
+        todo,
+        payload,
+        lambda job, r: results.__setitem__((job.n_train, job.seed), r),
+        n_workers=n_workers,
+        timeout_s=timeout_s,
+        threads_per_job=1,
+    )
+    return results, summary
+
+
+def test_ok_jobs_report_metrics_memory_and_predictions(data_root, tmp_path):
+    steps = [{"_target_": "sklearn.svm.SVC", "gamma": 0.05}]
+    results, summary = _run(data_root, steps, [200, 500], seeds=[0, 1], preds=tmp_path)
+    assert summary.counts == {"ok": 4}
+    r = results[(500, 1)]
+    assert 0.5 < r["acc"] <= 1
+    assert r["peak_mem_mb"] >= r["baseline_mem_mb"] > 0
+    assert r["n_sv"] > 0 and r["converged"] is True
+    assert np.load(tmp_path / "500_1.npy").shape == (500,)  # toy test có 500 mẫu
+
+
+def test_timeout_kills_job_and_skips_larger_n(data_root):
+    steps = [{"_target_": "helpers_models.SleepClassifier", "sleep_per_sample": 0.005}]
+    # n=100: 0.5 s (ok); n=1000: 5 s > timeout 2 s; n=2000: không chạy
+    results, summary = _run(data_root, steps, [100, 1000, 2000], timeout_s=2.0, n_workers=1)
+    assert results[(100, 0)]["status"] == "ok"
+    assert results[(1000, 0)]["status"] == "timeout"
+    assert results[(2000, 0)]["status"] == "skipped"
+    assert summary.wall_s < 30
+
+
+def test_errors_are_reported_not_raised(data_root):
+    steps = [{"_target_": "helpers_models.FailingClassifier", "fail_from_n": 500}]
+    results, summary = _run(data_root, steps, [200, 500])
+    assert results[(200, 0)]["status"] == "ok"
+    assert results[(500, 0)]["status"] == "error"
+    assert "lỗi cố ý ở n=500" in results[(500, 0)]["error"]
+    assert summary.counts == {"ok": 1, "error": 1}
+
+
+def test_missing_data_is_an_error(tmp_path):
+    steps = [{"_target_": "sklearn.svm.SVC"}]
+    results, _ = _run(Path(tmp_path), steps, [200])
+    assert results[(200, 0)]["status"] == "error"
+    assert "svmscale.data.prepare" in results[(200, 0)]["error"]

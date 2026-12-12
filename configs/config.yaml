@@ -14,6 +14,7 @@ defaults:
 
 host_label: unnamed       # tên máy ghi vào CSV; đặt trong configs/local/default.yaml
 n_workers: 1              # số job chạy song song; đặt theo CPU/RAM của máy trong configs/local/
+threads_per_job: null     # luồng BLAS mỗi job; null = số nhân vật lý / n_workers
 rerun: false              # true: chạy lại cả job đã có kết quả
 dry_run: false            # true: chỉ in danh sách job rồi thoát
 save_predictions: true    # lưu dự đoán trên test để chạy McNemar sau
@@ -23,8 +24,8 @@ hydra:
   output_subdir: null
   run:
     dir: .
-  sweep:
-    dir: .
+  sweep:                  # multirun chỉ ghi multirun.yaml vào đây (không commit)
+    dir: ${paths.root}/outputs/multirun
     subdir: .
   job:
     chdir: false

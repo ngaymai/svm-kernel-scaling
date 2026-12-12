@@ -29,7 +29,14 @@ REQUIRED: dict[str, list[str]] = {
     "model": ["name", "params_status", "hparams", "steps"],
     "protocol": ["name", "split_part", "n_grid", "seeds", "timeout_s"],
 }
-TOP_LEVEL: list[str] = ["host_label", "n_workers", "rerun", "dry_run", "save_predictions"]
+TOP_LEVEL: list[str] = [
+    "host_label",
+    "n_workers",
+    "threads_per_job",
+    "rerun",
+    "dry_run",
+    "save_predictions",
+]
 HASHED_GROUPS = ("dataset", "preprocess", "model")
 
 _HPARAM_REF = re.compile(r"\$\{model\.hparams\.([A-Za-z0-9_]+)")
@@ -121,6 +128,9 @@ def _schema_issues(plain: Mapping[str, Any]) -> list[Issue]:
             )
     if not isinstance(plain["n_workers"], int) or plain["n_workers"] < 1:
         issues.append(Issue("error", "n_workers", "phải là số nguyên >= 1"))
+    tpj = plain["threads_per_job"]
+    if tpj is not None and (not isinstance(tpj, int) or tpj < 1):
+        issues.append(Issue("error", "threads_per_job", "phải là null hoặc số nguyên >= 1"))
     if ds.get("gamma") is not None and ds["gamma"] <= 0:
         issues.append(Issue("error", "dataset.gamma", "phải > 0"))
     return issues
