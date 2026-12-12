@@ -5,9 +5,14 @@ Vì sao một tiến trình cho mỗi job (``docs/architecture.md`` mục 3):
 - quá thời gian thì dừng được (không có cách an toàn để dừng ``fit`` trong cùng tiến trình);
 - một job tràn bộ nhớ không làm sập cả lượt chạy.
 
-Timeout tính từ lúc worker báo đã nạp xong dữ liệu (``started``), tức chỉ gồm fit và predict.
-Job ``(n, seed)`` quá thời gian thì mọi job **chưa chạy** cùng seed với n lớn hơn được đánh dấu
-``skipped``: n lớn hơn chắc chắn còn chậm hơn, không cần thử.
+Có hai giới hạn thời gian, cùng giá trị ``timeout_s``:
+- **fit**: tính từ lúc worker báo đã nạp xong dữ liệu (``started``);
+- **predict** trên tập đánh giá: tính từ lúc fit xong (``fitted``). Tách riêng vì SVC dự đoán
+  chậm (tỉ lệ với số support vector) và câu hỏi chính là "huấn luyện được đến n nào". Predict
+  quá giờ thì dòng kết quả vẫn có ``t_fit_s``.
+Job ``(n, seed)`` **fit** quá thời gian thì mọi job chưa chạy cùng seed với n lớn hơn được đánh
+dấu ``skipped``: n lớn hơn chắc chắn còn chậm hơn, không cần thử. Predict quá thời gian thì không
+bỏ, để đường cong thời gian fit không bị cắt cụt.
 
 Số luồng BLAS của mỗi job (``OMP_NUM_THREADS``...) được đặt trong biến môi trường **trước khi**
 tiến trình con khởi động, vì numpy chỉ đọc chúng lúc import.
@@ -79,6 +84,8 @@ class _Running:
     conn: Any
     spawned_at: float
     started_at: float | None = None
+    fitted_at: float | None = None
+    fit_info: dict[str, Any] = field(default_factory=dict)
 
 
 def _kill(proc: Any) -> None:
@@ -170,6 +177,9 @@ def execute(
                         kind, value = r.conn.recv()
                         if kind == "started":
                             r.started_at = time.perf_counter()
+                        elif kind == "fitted":
+                            r.fitted_at = time.perf_counter()
+                            r.fit_info = value
                         elif kind == "result":
                             result = value
                 except (EOFError, OSError):
@@ -188,13 +198,22 @@ def execute(
                             "thường do thiếu RAM",
                         },
                     )
-                elif r.started_at is not None and now - r.started_at > timeout_s:
+                elif (r.fitted_at is None and r.started_at is not None
+                      and now - r.started_at > timeout_s):  # fmt: skip
+                    _kill(r.proc)
+                    finish(r.job, {"status": "timeout", "error": f"fit quá {timeout_s:.0f} s"})
+                    skip_larger(r.job)
+                elif r.fitted_at is not None and now - r.fitted_at > timeout_s:
                     _kill(r.proc)
                     finish(
                         r.job,
-                        {"status": "timeout", "error": f"fit + predict quá {timeout_s:.0f} s"},
+                        {
+                            **r.fit_info,
+                            "status": "timeout",
+                            "error": f"predict quá {timeout_s:.0f} s",
+                        },
                     )
-                    skip_larger(r.job)
+                    # không bỏ n lớn hơn: câu hỏi chính là fit được đến n nào
                 elif r.started_at is None and now - r.spawned_at > START_TIMEOUT_S:
                     _kill(r.proc)
                     finish(

@@ -11,10 +11,11 @@ from sklearn.base import BaseEstimator, ClassifierMixin
 
 
 class SleepClassifier(BaseEstimator, ClassifierMixin):
-    """Ngủ ``sleep_per_sample * n`` giây khi fit; dự đoán lớp phổ biến nhất."""
+    """Ngủ ``sleep_per_sample * n`` giây khi fit, ``predict_sleep`` giây khi predict."""
 
-    def __init__(self, sleep_per_sample=0.0, random_state=None):
+    def __init__(self, sleep_per_sample=0.0, predict_sleep=0.0, random_state=None):
         self.sleep_per_sample = sleep_per_sample
+        self.predict_sleep = predict_sleep
         self.random_state = random_state
 
     def fit(self, X, y):
@@ -24,6 +25,7 @@ class SleepClassifier(BaseEstimator, ClassifierMixin):
         return self
 
     def predict(self, X):
+        time.sleep(self.predict_sleep)
         return np.full(len(X), self.majority_)
 
 

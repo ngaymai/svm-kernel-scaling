@@ -227,15 +227,17 @@ def describe(all_jobs, todo) -> str                      # bảng in ra khi dry_
 
 # executor.py
 def execute(jobs, make_payload, on_result, *, n_workers, timeout_s, threads_per_job=None) -> Summary
-    """Mỗi job một tiến trình spawn mới, giao tiếp qua Pipe. Timeout tính từ khi worker báo
-    'started' (đã nạp dữ liệu). Quá timeout → kill, status=timeout, các job chưa chạy cùng seed với
-    n lớn hơn → status=skipped. Tiến trình con chết bất thường (vd thiếu RAM) → status=error.
+    """Mỗi job một tiến trình spawn mới, giao tiếp qua Pipe. Hai giới hạn cùng giá trị timeout_s:
+    fit tính từ 'started' (đã nạp dữ liệu), predict tính từ 'fitted'. Fit quá giờ → kill,
+    status=timeout, các job chưa chạy cùng seed với n lớn hơn → status=skipped. Predict quá giờ →
+    kill, status=timeout nhưng vẫn ghi t_fit_s và không bỏ n lớn hơn (câu hỏi chính là fit được
+    đến n nào). Tiến trình con chết bất thường (vd thiếu RAM) → status=error.
     Luồng BLAS mỗi job đặt qua biến môi trường trước khi spawn (mặc định: nhân vật lý / n_workers)."""
 
 # worker.py
 def run_job(payload: dict, conn: Connection) -> None
-    """Chạy trong tiến trình con: nạp .npy, lấy tập con, dựng pipeline, gửi 'started', fit, predict,
-    đo, lưu dự đoán, gửi 'result'. Không bao giờ raise: lỗi → status=error kèm traceback rút gọn."""
+    """Chạy trong tiến trình con: nạp .npy, lấy tập con, dựng pipeline, gửi 'started', fit, gửi
+    'fitted' (kèm t_fit, bộ nhớ), predict, đo, lưu dự đoán, gửi 'result'. Không bao giờ raise: lỗi → status=error kèm traceback rút gọn."""
 
 # measure.py   (gọi bên trong tiến trình con của job)
 class Timer: ...             # context manager: .elapsed (perf_counter), .cpu (process_time)
@@ -272,10 +274,30 @@ def save_snapshot(snap, out_dir) -> Path  # env_<hash>.json; cùng môi trườn
 
 ```python
 # load.py
-def load_results(root: Path, protocol: str, dataset: str, *, include_default: bool = False) -> pd.DataFrame
-    """Đọc mọi CSV trong results/<protocol>/<dataset>/; in danh sách cấu hình bị lọc và lý do;
-    báo lỗi nếu một thư mục có nhiều host (số đo thời gian không so được)."""
-# plots.py, stats.py: hàm thuần nhận DataFrame trả Figure / DataFrame; phần CLI chỉ gọi các hàm đó.
+def load_results(root, protocol, dataset, *, include_default=False, allow_mixed_hosts=False) -> pd.DataFrame
+    """Đọc mọi CSV trong <root>/<protocol>/<dataset>/ rồi lọc, mỗi lần lọc đều ghi log:
+    nhiều host → MixedHostsError; bỏ params_status=default (trừ include_default);
+    mỗi mô hình chỉ giữ config_hash mới nhất; mỗi key chỉ giữ dòng mới nhất."""
+def summarize(df, metric, statuses=("ok",)) -> pd.DataFrame   # mean, std, count theo (model, n)
+def timeouts(df) -> pd.DataFrame                              # (model, n) có job timeout
+def machine_ram_gb(df, root) -> float | None                  # đọc từ env/<env_file>
+
+# plots.py   CLI: python -m svmscale.analysis.plots --dataset covtype [--root --protocol --include-default]
+MODEL_STYLE: dict          # màu + marker cố định cho mỗi mô hình (bảng màu đã kiểm tra mù màu)
+def plot_metric_vs_n(df, metric="acc") -> Figure     # F1
+def plot_time_vs_n(df, metric="t_fit_s") -> Figure   # F2 (log-log, đường ∝n, ∝n², ✕ timeout); F7 t_pred
+def plot_memory_vs_n(df, ram_gb=None) -> Figure      # F3 (đường ngang RAM máy)
+def plot_pareto(df, metric="acc") -> Figure          # F4 (accuracy theo t_fit, đường bao Pareto)
+def plot_n_sv_vs_n(df) -> Figure                     # F7 (#SV theo n)
+def summary_table(df) -> pd.DataFrame                # số liệu của mọi hình → summary.csv
+# Ghi vào <root>/figures/<protocol>/<dataset>/{F*.png,F*.pdf,summary.csv}
+
+# stats.py   CLI: python -m svmscale.analysis.stats --dataset covtype --reference rbf_svm
+def mcnemar_test(y_true, pred_a, pred_b) -> dict     # exact khi b+c<25; diff + CI 95%
+def paired_ttest(acc_a, acc_b) -> dict               # chỉ dùng khi ≥ 5 seed chung
+def holm(pvalues) -> pd.Series
+def compare_to_reference(df, reference, *, results_root, data_root, protocol, dataset) -> pd.DataFrame
+# Ghi vào <root>/tables/<protocol>/<dataset>/compare_<reference>.csv
 ```
 
 ---

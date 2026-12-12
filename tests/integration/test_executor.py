@@ -73,6 +73,17 @@ def test_timeout_kills_job_and_skips_larger_n(data_root):
     assert summary.wall_s < 30
 
 
+def test_predict_timeout_keeps_fit_time_and_larger_n(data_root):
+    steps = [{"_target_": "helpers_models.SleepClassifier", "predict_sleep": 5.0}]
+    results, summary = _run(data_root, steps, [100, 200], timeout_s=1.5, n_workers=2)
+    for n in (100, 200):  # predict quá giờ không làm bỏ n lớn hơn
+        r = results[(n, 0)]
+        assert r["status"] == "timeout"
+        assert "predict" in r["error"]
+        assert r["t_fit_s"] >= 0 and r["peak_mem_mb"] > 0
+    assert summary.counts.get("skipped", 0) == 0
+
+
 def test_errors_are_reported_not_raised(data_root):
     steps = [{"_target_": "helpers_models.FailingClassifier", "fail_from_n": 500}]
     results, summary = _run(data_root, steps, [200, 500])

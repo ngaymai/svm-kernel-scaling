@@ -2,9 +2,11 @@
 
 Giao tiếp với executor qua một đầu ``Connection`` (``multiprocessing.Pipe``), theo thứ tự:
 
-1. ``("started", None)``: đã nạp xong dữ liệu, bắt đầu fit. Đồng hồ timeout tính từ đây, nên
-   thời gian khởi động tiến trình và import thư viện không bị tính vào timeout.
-2. ``("result", dict)``: kết quả; ``status`` là ``ok`` hoặc ``error``.
+1. ``("started", None)``: đã nạp xong dữ liệu, bắt đầu fit. Đồng hồ timeout của fit tính từ
+   đây, nên thời gian khởi động tiến trình và import thư viện không bị tính.
+2. ``("fitted", {t_fit_s, t_fit_cpu_s, ...})``: fit xong, bắt đầu predict. Đồng hồ timeout của
+   predict tính từ đây. Nếu predict quá giờ, executor vẫn ghi được thời gian fit.
+3. ``("result", dict)``: kết quả; ``status`` là ``ok`` hoặc ``error``.
 
 Hàm không bao giờ ném lỗi ra ngoài: mọi lỗi thành ``status=error`` kèm thông điệp rút gọn.
 Payload là dict thường (pickle được với ``spawn`` trên Windows); worker tự nạp dữ liệu từ đĩa.
@@ -56,17 +58,22 @@ def _run(payload: dict[str, Any], conn: Any) -> dict[str, Any]:
 
     with ConvergenceMonitor() as conv, Timer() as t_fit:
         model.fit(X_train, y_train)
+    fit_info = {
+        "t_fit_s": t_fit.elapsed,
+        "t_fit_cpu_s": t_fit.cpu,
+        "baseline_mem_mb": baseline,
+        "peak_mem_mb": peak_rss_mb(),
+        "converged": conv.converged,
+    }
+    conn.send(("fitted", fit_info))
     with Timer() as t_pred:
         y_pred = model.predict(X_eval)
 
     result: dict[str, Any] = {
         "status": "ok",
-        "t_fit_s": t_fit.elapsed,
-        "t_fit_cpu_s": t_fit.cpu,
+        **fit_info,
         "t_pred_s": t_pred.elapsed,
-        "baseline_mem_mb": baseline,
         "peak_mem_mb": peak_rss_mb(),
-        "converged": conv.converged,
         **classification_metrics(y_eval, y_pred),
         **model_stats(model),
     }

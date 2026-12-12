@@ -262,15 +262,17 @@ Chỉ nạp checkpoint do thành viên nhóm tạo: `joblib.load` có thể ch�
 ### 5.1 Lấy bảng và hình
 
 ```powershell
-git pull; python -m svmscale.analysis.report
+python -m svmscale.analysis.plots --dataset covtype
 ```
 ```powershell
-python -m svmscale.analysis.plots
+python -m svmscale.analysis.stats --dataset covtype --reference rbf_svm
 ```
+`report.py` (sinh bảng Markdown/LaTeX bên dưới) thuộc giai đoạn 2, chưa có.
 - `report/tables/hyperparams.md|.tex`: tham số đã chốt và không gian tìm kiếm của mọi mô hình (đọc từ `configs/`).
 - `report/tables/results_<dataset>.md|.tex`: accuracy, macro-F1, thời gian, bộ nhớ, mean ± std theo seed.
 - `report/tables/stats_<dataset>.md`: McNemar, paired t-test có hiệu chỉnh Holm, khoảng tin cậy 95%.
-- `results/figures/`: F1–F7 (playbook §9), dạng `.pdf` để chèn báo cáo và `.png` để xem nhanh.
+- `results/figures/<protocol>/<dataset>/`: F1–F7 (playbook §9), `.pdf` để chèn báo cáo, `.png` để xem nhanh, kèm `summary.csv` (số liệu của mọi hình).
+- `results/tables/<protocol>/<dataset>/compare_<ref>.csv`: kiểm định so với mô hình tham chiếu.
 
 Hai lệnh này không chạy mô hình nào; chạy trong vài giây.
 
