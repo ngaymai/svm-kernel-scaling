@@ -83,7 +83,7 @@ own process with a timeout, and every result is one row in a CSV.
 ## Reproduce
 
 ```powershell
-.\scripts\reproduce.ps1 -Mode quick     # ~7 min, trial run into results_local/
+.\scripts\reproduce.ps1 -Mode quick     # ~4 min, trial run into results_local/
 .\scripts\reproduce.ps1 -Mode full      # ~6 h, the scaling results into results/
 ```
 
@@ -98,6 +98,7 @@ official run (4 jobs; 2 for RFF, Nyström and the MLP on Covertype, for memory).
 | Hyperparameter tuning | [`report/tuning_covtype.md`](report/tuning_covtype.md), [`report/tuning_fashion_mnist.md`](report/tuning_fashion_mnist.md) (section *Commands*) |
 | RBF SVM cost pilots | [`report/pilot_svc_covtype.md`](report/pilot_svc_covtype.md), [`report/pilot_svc_fashion_mnist.md`](report/pilot_svc_fashion_mnist.md) |
 | Preprocessing and gamma ablations (F8, F9) | [`report/ablation_covtype.md`](report/ablation_covtype.md) |
+| Clean-checkout reproducibility check | [`report/reproducibility.md`](report/reproducibility.md) |
 
 Timings are only comparable within one machine and one thread setting: the analysis refuses to
 mix results from different hosts or different BLAS threads per job in one figure.
