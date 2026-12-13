@@ -28,12 +28,13 @@ def _cli(roots, *args):
         sys.executable,
         "-m",
         "svmscale.run",
+        *[a for a in args if a.startswith("-")],  # flags (e.g. -m) before the overrides
         "dataset=toy",
         "protocol=smoke",
         f"paths.data={data.as_posix()}",
         f"paths.results={results.as_posix()}",
         "host_label=ci",
-        *args,
+        *[a for a in args if not a.startswith("-")],
     ]
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "SVMSCALE_CONFIG_DIR": str(config_dir())}
     return subprocess.run(
@@ -69,3 +70,20 @@ def test_config_error_exits_2_with_message(roots):
     out = _cli(roots, "model=rbf_svm", "+model.steps.0.cache_sise=5")
     assert out.returncode == 2
     assert "cache_size" in out.stderr
+
+
+def test_sweep_continues_after_a_failed_run(roots):
+    """A failing run in a -m sweep must not stop the runs after it."""
+    _, results = roots
+    out = _cli(
+        roots,
+        "-m",
+        "model=linear_svm",
+        "model.hparams.C=-1,1",
+        "hydra.sweep.dir=" + (results / "sweep").as_posix(),
+    )
+    assert "Skipping this run of the sweep" in out.stderr
+    rows = list(
+        csv.DictReader((results / "smoke" / "toy" / "linear_svm.csv").open(encoding="utf-8"))
+    )
+    assert {r["status"] for r in rows} == {"ok"} and len(rows) == 2

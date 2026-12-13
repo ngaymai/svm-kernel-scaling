@@ -173,12 +173,31 @@ def main(cfg: DictConfig) -> None:
         plain, warnings = load(cfg)
     except ConfigError as e:
         log.error("%s", e)
+        if _is_multirun():
+            log.error("Skipping this run of the sweep; continuing with the next one.")
+            return
         sys.exit(2)
     for w in warnings:
         log.warning("%s", w)
     code = run(plain)
-    if code:
+    if code and not _is_multirun():
         sys.exit(code)
+    if code:
+        # In a sweep (-m), exiting would abort the remaining runs: report and carry on.
+        log.error(
+            "Some jobs failed (exit code %d); continuing with the next run of the sweep.", code
+        )
+
+
+def _is_multirun() -> bool:
+    """True inside a Hydra sweep (``-m``), where sys.exit would stop every later run."""
+    from hydra.core.hydra_config import HydraConfig
+    from hydra.types import RunMode
+
+    try:
+        return HydraConfig.get().mode == RunMode.MULTIRUN
+    except ValueError:  # HydraConfig not set (called outside @hydra.main)
+        return False
 
 
 if __name__ == "__main__":
