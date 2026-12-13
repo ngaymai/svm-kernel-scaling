@@ -73,6 +73,19 @@ def test_timeout_kills_job_and_skips_larger_n(data_root):
     assert summary.wall_s < 30
 
 
+def test_fit_timeout_stops_larger_n_already_running(data_root):
+    steps = [{"_target_": "helpers_models.SleepClassifier", "sleep_per_sample": 0.02}]
+    # two workers: n=50 (1 s, ok) and n=500 (10 s) start first; when n=50 ends, n=2000 (40 s)
+    # starts. n=500 times out at 6 s while n=2000 is running, so n=2000 is stopped at once
+    # instead of occupying its worker until its own timeout.
+    results, summary = _run(data_root, steps, [50, 500, 2000], timeout_s=6.0, n_workers=2)
+    assert results[(50, 0)]["status"] == "ok"
+    assert results[(500, 0)]["status"] == "timeout"
+    assert results[(2000, 0)]["status"] == "skipped"
+    assert "stopped" in results[(2000, 0)]["error"]
+    assert summary.wall_s < 20
+
+
 def test_predict_timeout_keeps_fit_time_and_larger_n(data_root):
     steps = [{"_target_": "helpers_models.SleepClassifier", "predict_sleep": 5.0}]
     results, summary = _run(data_root, steps, [100, 200], timeout_s=1.5, n_workers=2)

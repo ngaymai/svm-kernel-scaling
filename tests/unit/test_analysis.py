@@ -121,6 +121,17 @@ def test_summarize_and_timeouts(root):
     assert set(timeouts(df)["model"]) == {"rbf_svm", "logreg"}
 
 
+def test_partial_points_flag_means_over_surviving_seeds(root):
+    df = load_results(root, PROTO, DS)
+    s = summarize(df, "acc")
+    assert plots.partial_points(df, s).empty  # every finished (model, n) has all its seeds
+    _write(root, [_row("logreg", 1000, 3, status="error", error="boom", acc=None)])
+    df = load_results(root, PROTO, DS)
+    p = plots.partial_points(df, summarize(df, "acc"))
+    assert p[["model", "n_train"]].values.tolist() == [["logreg", 1000]]
+    plots.plot_metric_vs_n(df)  # renders with the hollow marker
+
+
 def test_empty_folder(tmp_path):
     assert load_results(tmp_path, PROTO, DS).empty
 

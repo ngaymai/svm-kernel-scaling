@@ -161,10 +161,22 @@ def _timeout_s(df: pd.DataFrame) -> float | None:
     return None
 
 
+def partial_points(df: pd.DataFrame, s: pd.DataFrame) -> pd.DataFrame:
+    """Rows of ``s`` whose mean covers only some of the jobs run at that (model, n).
+
+    When some seeds time out or fail, the mean is taken over the survivors only, which can
+    flatter a model; such points are drawn hollow so the reader sees it.
+    """
+    jobs = df.groupby(["model", "n_train"]).size().rename("jobs").reset_index()
+    m = s.merge(jobs, on=["model", "n_train"], how="left")
+    return m[m["count"] < m["jobs"]]
+
+
 def _lines(
     ax: plt.Axes, df: pd.DataFrame, metric: str, statuses: tuple[str, ...] = ("ok",)
 ) -> pd.DataFrame:
     s = summarize(df, metric, statuses)
+    partial = partial_points(df, s)
     for model in _ordered(s["model"].unique()):
         d = s[s["model"] == model]
         st = style_for(model)
@@ -181,6 +193,14 @@ def _lines(
             capsize=0,
             label=_label(df, model),
         )
+        p = partial[partial["model"] == model]
+        if len(p):
+            ax.scatter(p["n_train"], p["mean"], marker=st["marker"], s=60, facecolors="white",
+                       edgecolors=st["color"], linewidths=2, zorder=5)  # fmt: skip
+    if len(partial):
+        ax.annotate("hollow: mean over the seeds that finished", (0, 0),
+                    xycoords="axes fraction", xytext=(4, 4), textcoords="offset points",
+                    color=INK_2, fontsize=8)  # fmt: skip
     return s
 
 

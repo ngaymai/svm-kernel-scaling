@@ -96,6 +96,36 @@ def _kill(proc: Any) -> None:
         proc.join(5)
 
 
+def _drop_doomed(
+    running: list[_Running],
+    fit_timeouts: Sequence[Job],
+    finish: Callable[[Job, dict[str, Any]], None],
+) -> list[_Running]:
+    """Stop running jobs whose seed already timed out in fit at a smaller n.
+
+    Fit time grows with n, so such a job would only occupy a worker until its own timeout.
+    It is recorded as ``skipped``, like the larger-n jobs that had not started yet.
+    """
+    keep: list[_Running] = []
+    for r in running:
+        cause = next(
+            (t for t in fit_timeouts if t.seed == r.job.seed and t.n_train < r.job.n_train), None
+        )
+        if cause is None:
+            keep.append(r)
+            continue
+        _kill(r.proc)
+        r.conn.close()
+        finish(
+            r.job,
+            {
+                "status": "skipped",
+                "error": f"stopped because n={cause.n_train} (seed {cause.seed}) timed out",
+            },
+        )
+    return keep
+
+
 def execute(
     jobs: Sequence[Job],
     make_payload: Callable[[Job], Mapping[str, Any]],
@@ -130,7 +160,10 @@ def execute(
         level("n=%d seed=%d %s %s", job.n_train, job.seed, result["status"], extra)
         on_result(job, result)
 
+    summary_timeouts: list[Job] = []  # fit timeouts: larger n of the same seed cannot finish
+
     def skip_larger(timed_out: Job) -> None:
+        summary_timeouts.append(timed_out)
         keep: deque[Job] = deque()
         for j in pending:
             if j.seed == timed_out.seed and j.n_train > timed_out.n_train:
@@ -223,7 +256,7 @@ def execute(
                     still.append(r)
                     continue
                 r.conn.close()
-            running = still
+            running = _drop_doomed(still, summary_timeouts, finish)
     except BaseException:
         for r in running:
             _kill(r.proc)

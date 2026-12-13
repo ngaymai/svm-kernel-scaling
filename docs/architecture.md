@@ -240,7 +240,8 @@ def describe(all_jobs, todo) -> str                                    # table f
 def execute(jobs, make_payload, on_result, *, n_workers, timeout_s, threads_per_job=None) -> Summary
     """One freshly spawned process per job, talking through a Pipe. Two limits, both timeout_s:
     fit counts from 'started' (data loaded), predict counts from 'fitted'. Fit timeout -> kill,
-    status=timeout, pending jobs of the same seed with larger n -> status=skipped. Predict
+    status=timeout, jobs of the same seed with larger n (pending or already running) ->
+    status=skipped. Predict
     timeout -> kill, status=timeout, t_fit_s kept, nothing skipped (the question is up to which
     n a model can be trained). A child that dies abnormally (e.g. out of memory) -> status=error.
     A child that has not loaded its data after START_TIMEOUT_S (900 s) is killed as an error.
@@ -302,7 +303,7 @@ def machine_ram_gb(df, root) -> float | None                  # from env/<env_fi
 
 # plots.py   CLI: python -m svmscale.analysis.plots --dataset covtype [--root --protocol --include-default]
 MODEL_STYLE: dict          # fixed colour + marker per model (colour-blind-checked palette)
-def plot_metric_vs_n(df, metric="acc") -> Figure     # F1
+def plot_metric_vs_n(df, metric="acc") -> Figure     # F1 (hollow marker: mean over the seeds that finished)
 def plot_time_vs_n(df, metric="t_fit_s") -> Figure   # F2 (log-log, n and n^2 guides, x = fit timeout); F7 t_pred
 def plot_memory_vs_n(df, ram_gb=None) -> Figure      # F3 (horizontal line at machine RAM)
 def plot_pareto(df, metric="acc") -> Figure          # F4 (accuracy vs t_fit, Pareto front)
