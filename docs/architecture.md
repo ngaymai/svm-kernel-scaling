@@ -72,6 +72,7 @@ svm-kernel-scaling/
 │   │   └── env.py              # environment snapshot: CPU, RAM, versions, BLAS, commit
 │   │
 │   ├── analysis/               # ANALYSIS LAYER (reads results only, never runs models)
+│   │   ├── ablation.py         # CLI: python -m svmscale.analysis.ablation (E5)
 │   │   ├── load.py             # read and filter CSVs
 │   │   ├── plots.py            # CLI: python -m svmscale.analysis.plots
 │   │   ├── stats.py            # CLI: python -m svmscale.analysis.stats
@@ -467,4 +468,4 @@ Templates for the first three are in `templates/`.
 |---|---|
 | `protocol=export` / `protocol=evaluate`, `tracking/checkpoints.py` | Evaluate models trained elsewhere (e.g. Colab) without retraining |
 | `analysis/report.py` | Markdown/LaTeX tables for the report |
-| Ablation and kernel-approximation commands | Scaling ablation, gamma sensitivity, figures F5 and F6 |
+| Kernel-approximation commands | Kernel error vs D/m, figures F5 and F6 (experiment E2) |

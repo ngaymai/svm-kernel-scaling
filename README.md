@@ -41,6 +41,7 @@ interrupted run can simply be restarted.
 | Figures F1–F4, F7 (accuracy, time, memory vs n) | `python -m svmscale.analysis.plots --dataset <ds>` |
 | Statistical tests vs the RBF SVM | `python -m svmscale.analysis.stats --dataset <ds> --reference rbf_svm` |
 | Hyperparameter tuning tables and heatmaps | `python -m svmscale.analysis.tuning --dataset <ds>` |
+| Preprocessing and gamma ablations (F8, F9) | `python -m svmscale.analysis.ablation --dataset <ds>` |
 
 ## Results
 
@@ -49,6 +50,7 @@ interrupted run can simply be restarted.
 | Hyperparameter tuning, Covertype | Done: [`report/tuning_covtype.md`](report/tuning_covtype.md) |
 | RBF SVM cost pilot, Covertype | Done: [`report/pilot_svc_covtype.md`](report/pilot_svc_covtype.md) |
 | Scaling with n, Covertype | Done: figures in `results/figures/scaling/covtype/`, tests in `results/tables/scaling/covtype/` (RFF, Nystroem, MLP still untuned) |
+| Preprocessing and gamma ablation, Covertype | Done: [`report/ablation_covtype.md`](report/ablation_covtype.md) |
 | Scaling with n, Fashion-MNIST | Not run yet |
 
 ## Repository layout
