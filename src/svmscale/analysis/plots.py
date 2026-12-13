@@ -136,7 +136,7 @@ def _fmt_n(x: float, _pos: int | None = None) -> str:
     if x >= 1e6:
         return f"{x / 1e6:g}M"
     if x >= 1e3:
-        return f"{x / 1e3:g}k"
+        return f"{x / 1e3:.0f}k"  # 511012 -> "511k", not "511.012k"
     return f"{x:g}"
 
 
@@ -198,8 +198,8 @@ def plot_metric_vs_n(df: pd.DataFrame, metric: str = "acc") -> Figure:
     return fig
 
 
-def _reference_slopes(ax: plt.Axes, s: pd.DataFrame) -> None:
-    """Reference lines proportional to n and n^2 for reading growth rates on log-log axes."""
+def _reference_slopes(ax: plt.Axes, s: pd.DataFrame, powers: tuple[int, ...] = (1, 2)) -> None:
+    """Reference lines proportional to n^p for reading growth rates on log-log axes."""
     if s.empty:
         return
     n0, n1 = s["n_train"].min(), s["n_train"].max()
@@ -208,7 +208,8 @@ def _reference_slopes(ax: plt.Axes, s: pd.DataFrame) -> None:
     # placed below all data so they serve as slope guides without crossing the data
     y0 = s.loc[s["n_train"] == n0, "mean"].min() / 4
     xs = np.array([n0, n1], dtype=float)
-    for power, text in ((1, "∝ n"), (2, "∝ n²")):
+    for power in powers:
+        text = "∝ n" if power == 1 else f"∝ n{chr(0x00B2) if power == 2 else '^' + str(power)}"
         ys = y0 * (xs / n0) ** power
         ax.plot(xs, ys, color=AXIS, linewidth=1, linestyle=":", zorder=1)
         ax.annotate(text, (xs[-1], ys[-1]), color=INK_2, fontsize=8, xytext=(3, 0),
@@ -248,7 +249,7 @@ def plot_memory_vs_n(df: pd.DataFrame, ram_gb: float | None = None) -> Figure:
     """
     fig, ax = _new_fig("Peak training memory vs n")
     s = _lines(ax, df, "peak_fit_mem_mb", ("ok", "timeout"))
-    _reference_slopes(ax, s)
+    _reference_slopes(ax, s, powers=(1,))  # an n^2 guide would dwarf every measured value
     if ram_gb:
         ax.axhline(ram_gb * 1024, color=INK_2, linewidth=1, linestyle="--")
         ax.annotate(f"machine RAM {ram_gb:.0f} GB", (0, ram_gb * 1024),
