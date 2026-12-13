@@ -14,8 +14,10 @@ defaults:
 
 host_label: unnamed       # machine name written to the CSV; set in configs/local/default.yaml
 n_workers: 1              # parallel jobs; set per machine (CPU/RAM) in configs/local/
-threads_per_job: null     # BLAS threads per job; null = physical cores / n_workers
+threads_per_job: 1        # BLAS threads per job; 1 everywhere keeps fit times comparable
+                          # across models (null = physical cores / n_workers)
 rerun: false              # true: also rerun jobs that already have results
+retry_timeouts: false     # true: rerun timed-out and skipped jobs (e.g. after raising timeout_s)
 dry_run: false            # true: print the job list and exit
 save_predictions: true    # save test predictions for McNemar tests later
 

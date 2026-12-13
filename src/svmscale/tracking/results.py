@@ -65,13 +65,17 @@ SCHEMA: list[str] = [
     "timestamp",
     # added after the first results: old files are upgraded in place (see ResultStore)
     "peak_fit_mem_mb",  # peak at the end of fit: the training memory, used for figure F3
+    "threads_per_job",  # BLAS threads the job ran with: fit times are compared at equal threads
+    "timeout_s",  # time limit for fit and for predict when the job ran
 ]
 
 log = logging.getLogger(__name__)
 
 DONE_STATUSES = frozenset({"ok", "timeout", "skipped", "skipped_oom_budget", "pretrained"})
 """Jobs with one of these statuses count as finished and are not rerun.
-``error`` is not included: running again retries failed jobs."""
+``error`` is not included: running again retries failed jobs. Timed-out and skipped jobs are
+retried only with ``retry_timeouts=true`` (see ``ResultStore.done_keys``)."""
+RETRYABLE_STATUSES = frozenset({"timeout", "skipped"})
 
 
 class SchemaMismatchError(RuntimeError):
@@ -159,9 +163,19 @@ class ResultStore:
         with self.path.open(newline="", encoding="utf-8") as f:
             return list(csv.DictReader(f))
 
-    def done_keys(self) -> set[str]:
-        """Keys of finished jobs (status in ``DONE_STATUSES``)."""
-        return {r["key"] for r in self.rows() if r.get("status") in DONE_STATUSES}
+    def done_keys(self, retry_timeouts: bool = False) -> set[str]:
+        """Keys of finished jobs (status in ``DONE_STATUSES``).
+
+        With ``retry_timeouts``, timed-out and skipped jobs are not counted as finished, unless a
+        later row of the same job is ok: raising ``timeout_s`` and running again retries them.
+        """
+        latest: dict[str, str] = {}
+        for r in self.rows():
+            latest[r["key"]] = r.get("status", "")
+        done = {k for k, s in latest.items() if s in DONE_STATUSES}
+        if retry_timeouts:
+            done -= {k for k, s in latest.items() if s in RETRYABLE_STATUSES}
+        return done
 
     def hosts(self) -> set[str]:
         return {r["host"] for r in self.rows() if r.get("host")}

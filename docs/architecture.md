@@ -232,7 +232,8 @@ class Job:
     seed: int
 
 def resolve_n_grid(n_grid, pool_size) -> tuple[list[int], list[int]]   # null -> pool; drop n > pool
-def plan(*, config_hash, src_hash, split_part, n_values, seeds, done, rerun) -> tuple[todo, all_jobs]
+def plan(*, config_hash, src_hash, split_part, n_values, seeds, done, rerun,
+         max_seeds=None, deterministic=False, pool_size=None) -> tuple[todo, all_jobs]
 def describe(all_jobs, todo) -> str                                    # table for dry_run=true
 
 # executor.py
@@ -242,8 +243,9 @@ def execute(jobs, make_payload, on_result, *, n_workers, timeout_s, threads_per_
     status=timeout, pending jobs of the same seed with larger n -> status=skipped. Predict
     timeout -> kill, status=timeout, t_fit_s kept, nothing skipped (the question is up to which
     n a model can be trained). A child that dies abnormally (e.g. out of memory) -> status=error.
-    BLAS threads per job are set in the environment before spawning
-    (default: physical cores / n_workers)."""
+    A child that has not loaded its data after START_TIMEOUT_S (900 s) is killed as an error.
+    BLAS threads per job are set in the environment before spawning (threads_per_job,
+    default 1 from config.yaml; null = physical cores / n_workers)."""
 
 # worker.py
 def run_job(payload: dict, conn: Connection) -> None
@@ -267,13 +269,15 @@ def model_stats(model) -> dict    # n_sv, n_params, n_iter, D_or_m (n_components
 ```python
 # results.py
 SCHEMA: list[str]            # fixed column list
-DONE_STATUSES = {ok, timeout, skipped, skipped_oom_budget, pretrained}   # error is retried
+DONE_STATUSES = {ok, timeout, skipped, skipped_oom_budget, pretrained}   # error is retried;
+                             # the last two are reserved, not produced yet
 def result_path(root, protocol, dataset, model) -> Path   # <root>/<protocol>/<dataset>/<model>.csv
 def preds_path(root, protocol, dataset, model, config_hash, n_train, seed) -> Path
 def save_predictions(path, y_pred) -> None
 class ResultStore:
     def __init__(self, path: Path): ...      # header differs from SCHEMA -> SchemaMismatchError
-    def done_keys(self) -> set[str]          # keys with status in DONE_STATUSES
+    def done_keys(self, retry_timeouts=False) -> set[str]  # latest status in DONE_STATUSES;
+                                             # retry_timeouts reopens timeout/skipped jobs
     def hosts(self) -> set[str]
     def append(self, row: dict) -> None      # rejects unknown columns, appends, flush + fsync
 
@@ -286,10 +290,12 @@ def save_snapshot(snap, out_dir) -> Path  # env_<hash>.json; the same environmen
 
 ```python
 # load.py
-def load_results(root, protocol, dataset, *, include_default=False, allow_mixed_hosts=False) -> pd.DataFrame
+def load_results(root, protocol, dataset, *, include_default=False, allow_mixed_hosts=False,
+                 allow_mixed_threads=False) -> pd.DataFrame
     """Read every CSV in <root>/<protocol>/<dataset>/ and filter, logging each step:
     several hosts -> MixedHostsError; drop params_status=default (unless include_default);
-    keep the latest config_hash per model; keep the latest row per key."""
+    keep the latest config_hash per model; keep the latest row per key; several
+    threads_per_job values -> MixedThreadsError; different n_workers -> warning."""
 def summarize(df, metric, statuses=("ok",)) -> pd.DataFrame   # mean, std, count per (model, n)
 def timeouts(df) -> pd.DataFrame                              # (model, n) with timed-out jobs
 def machine_ram_gb(df, root) -> float | None                  # from env/<env_file>
@@ -308,7 +314,8 @@ def summary_table(df) -> pd.DataFrame                # numbers behind every figu
 def mcnemar_test(y_true, pred_a, pred_b) -> dict     # exact when b+c<25; difference + 95% CI
 def paired_ttest(acc_a, acc_b) -> dict               # only with >= 5 common seeds
 def holm(pvalues) -> pd.Series
-def compare_to_reference(df, reference, *, results_root, data_root, protocol, dataset) -> pd.DataFrame
+def compare_to_reference(df, reference, *, results_root, data_root, protocol, dataset,
+                         mcnemar_seed=0) -> pd.DataFrame
 # Writes <root>/tables/<protocol>/<dataset>/compare_<reference>.csv
 
 # tuning.py  CLI: python -m svmscale.analysis.tuning --dataset covtype
@@ -325,9 +332,9 @@ def plot_heatmap(df, model) -> Figure               # C x gamma grid; plot_curve
 
 ```
 configs/
-├── config.yaml          # defaults list + top-level keys (rerun, dry_run, ...)
+├── config.yaml          # defaults list + top-level keys (threads_per_job, rerun, retry_timeouts, dry_run, ...)
 ├── paths/default.yaml   # root, data, results, checkpoints [LHT]
-├── local/               # per-machine <name>.yaml, NOT committed; local/example.yaml to copy [LHT]
+├── local/               # per-machine default.yaml, NOT committed; local/example.yaml to copy [LHT]
 ├── dataset/             # covtype.yaml, fashion_mnist.yaml, toy.yaml
 ├── preprocess/          # standard.yaml, none.yaml, minmax.yaml, standard_continuous.yaml (Covertype only)
 ├── model/               # logreg, linear_svm, rbf_svm, rff_svm, nystroem_svm, mlp
@@ -339,13 +346,13 @@ Minimal schema per group (checked by `config.py` at start-up):
 
 | Group | Required keys |
 |---|---|
-| `dataset` | `name`, `split_type` (`known`/`random`), `split_seed`, `val_size`, `gamma`; `test_size` only for `random`; optional `gamma_status` (`default`/`tuned`), `loader_options` |
+| `dataset` | `name`, `split_type` (`known`/`random`), `split_seed`, `val_size`, `gamma`; `test_size` only for `random`; optional `gamma_status` (`default`/`tuned`), `loader_options`, `split_sha256` (reference hash of the split: `prepare --verify` and every run refuse a different one) |
 | `paths` | `root`, `data`, `results`, `checkpoints` |
 | `local` (optional) | `host_label`, `n_workers`; may override `paths.*` |
 | `preprocess` | `name`, `steps` (list, may be empty) |
 | `model` | `name`, `params_status` (`default`/`tuned`), `hparams` (dict), `steps` (list, each with `_target_`); optional `search_space`, `max_seeds` (run only the first k protocol seeds), `deterministic` (one seed at n = full pool) |
 | `protocol` | `name`, `split_part` (`test` or `val`), `n_grid` (null = whole pool), `seeds`, `timeout_s` |
-| top level (`config.yaml`) | `host_label`, `n_workers`, `threads_per_job`, `rerun`, `dry_run`, `save_predictions` |
+| top level (`config.yaml`) | `host_label`, `n_workers`, `threads_per_job` (default 1), `rerun`, `retry_timeouts`, `dry_run`, `save_predictions` |
 
 `config_hash` = hash of what is actually fitted: the split keys of `dataset` (name, split type,
 seed, sizes, loader options), the resolved `preprocess.steps` and the resolved `model.steps`.
@@ -364,17 +371,18 @@ approximate the same kernel. The tuned value lives in `configs/dataset/<ds>.yaml
 git-ignored except `example.yaml`:
 
 ```yaml
+# @package _global_
 # configs/local/example.yaml  -> copy to configs/local/default.yaml and edit
-host_label: laptop-i7-9750h     # machine name by hardware, written to the CSV and report
+host_label: CHANGE-ME           # machine name by hardware, written to the CSV and report
 n_workers: 4                    # parallel jobs suited to this machine's CPU/RAM
-paths:
-  data: D:/datasets/svmscale    # optional: data on another drive
-  results: ${paths.root}/results   # only the machine assigned to official runs writes results/
+# paths:                        # optional, uncomment:
+#   data: D:/datasets/svmscale  #   data on another drive
+#   results: ${paths.root}/results   # only the machine assigned to official runs writes results/
 ```
 
 ```yaml
 # configs/paths/default.yaml
-root: ${hydra:runtime.cwd}
+root: ${oc.env:SVMSCALE_ROOT,.}       # working directory (repo root) unless SVMSCALE_ROOT is set
 data: ${paths.root}/data
 results: ${paths.root}/results_local   # SAFE default: trial runs never mix with report results
 checkpoints: ${paths.root}/checkpoints
@@ -401,13 +409,16 @@ Full examples of each file: [`integration_guide.md`](integration_guide.md), sect
   place (new columns empty).
 - Memory: `baseline_mem_mb` (before fit), `peak_fit_mem_mb` (peak at the end of fit, used for
   F3) and `peak_mem_mb` (whole job, including predict on the test set).
-- Skip key: `key = hash(config_hash, src_hash, split_part, n_train, seed)`.
+- Skip key: `key = hash(config_hash, src_hash, split_part, n_train, seed)`. Execution settings
+  (`n_workers`, `threads_per_job`, `timeout_s`) are recorded per row but are not in the key;
+  the analysis checks them instead (one thread setting per directory).
 - Rows are appended and flushed after each job: a crash loses only the running jobs.
 - **A `<protocol>/<dataset>/` directory holds results from one `host` only.** `analysis/load.py`
   raises if it finds several, because time and memory from different machines are not comparable.
 - **Per-figure reproduction [fast_krr, ReHLine]:** `scripts/reproduce.ps1` (and `.sh`) runs the
-  exact `svmscale.run` and `svmscale.analysis.*` commands behind every report result. The README
-  maps each figure and table to its command.
+  exact `svmscale.run` and `svmscale.analysis.*` commands behind the scaling results (runs,
+  figures, tests against the RBF SVM and RFF). Tuning, pilot and ablation commands are written in
+  their `report/*.md`. The README maps each output to its command.
 
 ---
 
@@ -430,7 +441,8 @@ files at every `git commit` and blocks the commit on errors. Install once: `pip 
 then `pre-commit install`.
 
 **CI** (`.github/workflows/ci.yml`, every PR and push to `main`, Ubuntu and Windows, about 2-3
-minutes): `pip install -e .` -> `ruff check .` -> `ruff format --check .` -> `pytest`. CI runs ruff
+minutes): `pip install -r requirements.txt` + `pip install -e . --no-deps` -> `ruff check .` ->
+`ruff format --check .` -> `pytest`. CI runs ruff
 again in case someone has not installed pre-commit.
 
 ---

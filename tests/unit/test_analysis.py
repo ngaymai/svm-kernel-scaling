@@ -4,7 +4,13 @@ import pytest
 from scipy import stats as sps
 
 from svmscale.analysis import plots
-from svmscale.analysis.load import MixedHostsError, load_results, summarize, timeouts
+from svmscale.analysis.load import (
+    MixedHostsError,
+    MixedThreadsError,
+    load_results,
+    summarize,
+    timeouts,
+)
 from svmscale.analysis.stats import compare_to_reference, holm, mcnemar_test, paired_ttest
 from svmscale.config import config_dir
 from svmscale.data.prepare import load_dataset_config
@@ -79,6 +85,14 @@ def test_mixed_hosts_refused(root):
     with pytest.raises(MixedHostsError):
         load_results(root, PROTO, DS)
     assert len(load_results(root, PROTO, DS, allow_mixed_hosts=True))
+
+
+def test_mixed_blas_threads_refused(root):
+    _write(root, [_row("mlp", 100, 0, threads_per_job=3)])
+    _write(root, [_row("logreg", 100, 9, threads_per_job=1)])
+    with pytest.raises(MixedThreadsError, match="mlp"):
+        load_results(root, PROTO, DS)
+    assert len(load_results(root, PROTO, DS, allow_mixed_threads=True))
 
 
 def test_only_latest_config_and_latest_row_per_key(root):

@@ -11,9 +11,11 @@
 
     Each model runs as its own command. A model with tuned values in
     configs/experiment/<dataset>_<model>.yaml runs from that file; the others run with their
-    default hyperparameters (and are drawn dashed). On Covertype the kernel approximations and the
-    MLP run with 2 parallel jobs instead of 4: at the full pool one RFF or Nystroem job needs
-    about 14 GB. Pass -Workers to force one value for every model.
+    default hyperparameters (and are drawn dashed). Full mode runs 4 parallel jobs with one BLAS
+    thread each, as the official run did; on Covertype the kernel approximations and the MLP run
+    2 jobs instead (one RFF or Nystroem job needs about 14 GB at the full pool). Pass -Workers to
+    force one value for every model. Statistical tests are computed against the RBF SVM and
+    against RFF (the 5-seed reference for paired t-tests).
 
 .EXAMPLE
     .\scripts\reproduce.ps1 -Mode quick
@@ -75,8 +77,9 @@ function Get-ModelArgs([string]$ds, [string]$model) {
 
 function Get-WorkerArgs([string]$ds, [string]$model) {
     if ($Workers -gt 0) { return @("n_workers=$Workers") }
-    if ($Mode -eq "full" -and $ds -eq "covtype" -and $memoryHeavy -contains $model) { return @("n_workers=2") }
-    return @()
+    if ($Mode -ne "full") { return @() }
+    if ($ds -eq "covtype" -and $memoryHeavy -contains $model) { return @("n_workers=2") }
+    return @("n_workers=4")
 }
 
 $start = Get-Date
@@ -97,7 +100,11 @@ if (-not $SkipRun) {
 foreach ($ds in $Datasets) {
     $base = @("--root", $Results, "--protocol", $protocol, "--dataset", $ds) + $filter
     Invoke-Step "Figures: $ds" (@("-m", "svmscale.analysis.plots") + $base)
-    Invoke-Step "Statistical tests: $ds" (@("-m", "svmscale.analysis.stats", "--reference", $Reference) + $base)
+    Invoke-Step "Statistical tests vs ${Reference}: $ds" (@("-m", "svmscale.analysis.stats", "--reference", $Reference) + $base)
+    if ($Models -contains "rff_svm" -and $Reference -ne "rff_svm") {
+        $rffBase = @("--root", $Results, "--protocol", $protocol, "--dataset", $ds, "--include-default")
+        Invoke-Step "Statistical tests vs rff_svm: $ds" (@("-m", "svmscale.analysis.stats", "--reference", "rff_svm") + $rffBase)
+    }
 }
 
 $elapsed = (Get-Date) - $start

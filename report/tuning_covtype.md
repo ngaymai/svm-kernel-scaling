@@ -13,7 +13,7 @@ committed result files listed under *Sources*; regenerate the tables and figures
 | Evaluation | Accuracy on the **validation** set (the test set is never used for tuning) |
 | Preprocessing | `StandardScaler` on all features |
 | Selection rule | Highest val accuracy; ties go to the faster fit; timeouts and non-converged fits excluded |
-| Machine | `laptop-i7-9750h` (Intel i7-9750H, 6 cores, 32 GB RAM, Windows 11), 1 job at a time |
+| Machine | `laptop-i7-9750h` (Intel i7-9750H, 6 cores, 32 GB RAM, Windows 11), 1 job at a time, 6 BLAS threads (the runner's default at the time) |
 
 ## Selected values
 
@@ -62,12 +62,12 @@ Heatmap: `results/figures/tuning/covtype/tune_rbf_svm.pdf`.
 
 ## Commands
 
-One configuration per run of the sweep (`-m`), one job at a time:
+One configuration per run of the sweep (`-m`), one job at a time, written to the official `results/`:
 
 ```powershell
-python -m svmscale.run -m protocol=tuning dataset=covtype model=logreg "model.hparams.C=3.0517578125e-05,0.0001220703125,0.00048828125,0.001953125,0.0078125,0.03125,0.125,0.5,2.0,8.0,32.0" n_workers=1
-python -m svmscale.run -m protocol=tuning dataset=covtype model=linear_svm "model.hparams.C=3.0517578125e-05,0.0001220703125,0.00048828125,0.001953125,0.0078125,0.03125,0.125,0.5,2.0,8.0,32.0" n_workers=1
-python -m svmscale.run -m protocol=tuning dataset=covtype model=rbf_svm "model.hparams.C=0.5,2.0,8.0,32.0,128.0,512.0,2048.0" "dataset.gamma=0.004629629629629629,0.018518518518518517,0.07407407407407407,0.2962962962962963,1.1851851851851851" n_workers=1
+python -m svmscale.run -m protocol=tuning dataset=covtype model=logreg "model.hparams.C=3.0517578125e-05,0.0001220703125,0.00048828125,0.001953125,0.0078125,0.03125,0.125,0.5,2.0,8.0,32.0" n_workers=1 threads_per_job=6 paths.results=results
+python -m svmscale.run -m protocol=tuning dataset=covtype model=linear_svm "model.hparams.C=3.0517578125e-05,0.0001220703125,0.00048828125,0.001953125,0.0078125,0.03125,0.125,0.5,2.0,8.0,32.0" n_workers=1 threads_per_job=6 paths.results=results
+python -m svmscale.run -m protocol=tuning dataset=covtype model=rbf_svm "model.hparams.C=0.5,2.0,8.0,32.0,128.0,512.0,2048.0" "dataset.gamma=0.004629629629629629,0.018518518518518517,0.07407407407407407,0.2962962962962963,1.1851851851851851" n_workers=1 threads_per_job=6 paths.results=results
 python -m svmscale.analysis.tuning --dataset covtype
 ```
 

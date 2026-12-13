@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from svmscale.analysis.load import MixedHostsError, read_raw, results_dir
+from svmscale.analysis.load import MixedHostsError, check_execution, read_raw, results_dir
 from svmscale.analysis.plots import (
     AXIS,
     INK_2,
@@ -56,7 +56,12 @@ PREPROCESS_LABEL = {
 
 
 def load_ablation(root: str | Path, dataset: str, allow_mixed_hosts: bool = False) -> pd.DataFrame:
-    """All ablation rows of one dataset: one machine, latest row per job, every configuration."""
+    """Ablation rows of one dataset: one machine, the latest configuration per variant.
+
+    A variant is (model, preprocess, gamma). If it was run with several configurations (e.g. the
+    ablation was repeated after C was re-tuned), only the newest ``config_hash`` is kept, so the
+    tables never average two configurations; then the latest row per job.
+    """
     df = read_raw(root, PROTOCOL, dataset)
     if df.empty:
         log.warning("No results in %s", results_dir(root, PROTOCOL, dataset))
@@ -64,8 +69,21 @@ def load_ablation(root: str | Path, dataset: str, allow_mixed_hosts: bool = Fals
     hosts = sorted(df["host"].dropna().unique())
     if len(hosts) > 1 and not allow_mixed_hosts:
         raise MixedHostsError(f"{results_dir(root, PROTOCOL, dataset)} mixes machines {hosts}")
-    df = df.sort_values("timestamp").drop_duplicates("key", keep="last")
-    return df.reset_index(drop=True)
+    df = df.sort_values("timestamp")
+    variant = ["model", "preprocess", "gamma"]
+    latest = df.groupby(variant, dropna=False)["config_hash"].transform("last")
+    old = df["config_hash"] != latest
+    if old.any():
+        log.info("Dropping %d rows of older configurations of the same variant", int(old.sum()))
+    df = df[~old].drop_duplicates("key", keep="last")
+    dup = df.duplicated([*variant, "n_train", "seed"], keep=False)
+    if dup.any():
+        raise ValueError(
+            f"{results_dir(root, PROTOCOL, dataset)}: several rows for the same variant, n and seed"
+        )
+    df = df.reset_index(drop=True)
+    check_execution(df, results_dir(root, PROTOCOL, dataset))
+    return df
 
 
 def _is_ref_gamma(gamma: pd.Series, gamma_ref: float) -> pd.Series:

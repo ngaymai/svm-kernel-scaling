@@ -34,6 +34,7 @@ TOP_LEVEL: list[str] = [
     "n_workers",
     "threads_per_job",
     "rerun",
+    "retry_timeouts",
     "dry_run",
     "save_predictions",
 ]

@@ -187,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mcnemar-seed", type=int, default=0)
     ap.add_argument("--include-default", action="store_true")
     ap.add_argument("--allow-mixed-hosts", action="store_true")
+    ap.add_argument("--allow-mixed-threads", action="store_true")
     args = ap.parse_args(argv)
     setup_logging("INFO")
 
@@ -196,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
         args.dataset,
         include_default=args.include_default,
         allow_mixed_hosts=args.allow_mixed_hosts,
+        allow_mixed_threads=args.allow_mixed_threads,
     )
     if df.empty:
         log.error("No results.")

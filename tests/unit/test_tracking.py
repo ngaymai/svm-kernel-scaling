@@ -41,6 +41,15 @@ def test_done_keys_excludes_errors(store):
     assert store.done_keys() == {"a", "b", "d"}
 
 
+def test_retry_timeouts_reopens_timed_out_and_skipped_jobs(store):
+    for key, status in [("a", "ok"), ("b", "timeout"), ("c", "skipped"), ("d", "error")]:
+        store.append({"key": key, "status": status})
+    store.append({"key": "e", "status": "timeout"})
+    store.append({"key": "e", "status": "ok"})  # retried with a larger limit: now finished
+    assert store.done_keys(retry_timeouts=True) == {"a", "e"}
+    assert store.done_keys() == {"a", "b", "c", "e"}
+
+
 def test_unknown_column_and_missing_required(store):
     with pytest.raises(KeyError, match="khong_co"):
         store.append({"key": "a", "status": "ok", "khong_co": 1})

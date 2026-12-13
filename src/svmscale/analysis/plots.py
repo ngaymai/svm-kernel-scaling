@@ -371,6 +371,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--formats", nargs="+", default=["png", "pdf"])
     ap.add_argument("--include-default", action="store_true", help="also plot untuned results")
     ap.add_argument("--allow-mixed-hosts", action="store_true")
+    ap.add_argument("--allow-mixed-threads", action="store_true")
     args = ap.parse_args(argv)
     setup_logging("INFO")
 
@@ -380,6 +381,7 @@ def main(argv: list[str] | None = None) -> int:
         args.dataset,
         include_default=args.include_default,
         allow_mixed_hosts=args.allow_mixed_hosts,
+        allow_mixed_threads=args.allow_mixed_threads,
     )
     if df.empty or not (df["status"] == "ok").any():
         log.error("No ok results to plot (try --include-default if nothing is tuned yet).")

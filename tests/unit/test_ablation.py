@@ -52,6 +52,28 @@ def root(tmp_path):
     return tmp_path
 
 
+def test_rerun_with_another_config_replaces_the_variant_instead_of_averaging(root):
+    store = ResultStore(result_path(root, "ablation", DS, "rbf_svm"))
+    for s in range(5):  # same variant (rbf_svm, none, G), new C -> new config_hash
+        store.append(
+            _row(
+                "rbf_svm",
+                "none",
+                G,
+                s,
+                0.70,
+                key=f"new-{s}",
+                config_hash="none-new",
+                timestamp=f"2026-12-14T00:00:{s:02d}+00:00",
+            )
+        )
+    df = ablation.load_ablation(root, DS)
+    none = df[(df["model"] == "rbf_svm") & (df["preprocess"] == "none")]
+    assert set(none["config_hash"]) == {"none-new"} and len(none) == 5
+    t = ablation.preprocessing_table(df, G).set_index(["model", "preprocess"])
+    assert t.loc[("rbf_svm", "none"), "acc_mean"] == pytest.approx(0.70)
+
+
 def test_preprocessing_table_keeps_every_preprocessing_at_the_reference_gamma(root):
     df = ablation.load_ablation(root, DS)
     t = ablation.preprocessing_table(df, G)

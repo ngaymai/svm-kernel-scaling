@@ -60,8 +60,11 @@ pre-commit install
 ```powershell
 Copy-Item configs/local/example.yaml configs/local/default.yaml
 ```
-Edit `configs/local/default.yaml`: machine name (`host_label`) and number of parallel jobs
-(`n_workers`) that suit your machine. This file is not committed.
+Edit `configs/local/default.yaml`: machine name (`host_label`, replace `CHANGE-ME` with your
+hardware) and number of parallel jobs (`n_workers`) that suit your machine. This file is not
+committed. `python -m svmscale.data.prepare --verify` also checks that your split is identical to
+the committed one (`split_sha256` in `configs/dataset/<name>.yaml`); every run refuses a
+different split.
 ```powershell
 python -m svmscale.data.prepare
 ```
@@ -108,11 +111,13 @@ python -m svmscale.run experiment=covtype_rbf_svm --cfg job
 
 ### Scenario A: run an existing model, untuned
 
-No new files.
+No new files. Start with `protocol=quick` (minutes); without it the full scaling protocol runs
+(hours on Covertype).
 ```powershell
-python -m svmscale.run model=nystroem_svm dataset=covtype
+python -m svmscale.run model=nystroem_svm dataset=covtype protocol=quick
 ```
-The rows have `params_status=default`, so they **do not appear in report figures** (see 5.3).
+The rows have `params_status=default`: the analysis hides them unless `--include-default` is
+given, and then draws them dashed (see 5.3).
 
 ### Scenario B: tuning is done, record the official parameters
 
@@ -155,8 +160,8 @@ The second command prints each model's best configuration (val accuracy; ties go
 fit; timeouts and non-converged fits are excluded), writes `tables/tuning/<ds>/best.csv` and
 heatmaps to `figures/tuning/<ds>/`. If it warns that **the best point is on the edge of the
 grid**, extend the grid in that direction and sweep again (finished jobs are skipped). The
-dataset's shared gamma is fixed by the scaling experiments; do not sweep `dataset.gamma` for a
-single model.
+dataset's shared gamma is fixed by the RBF SVM tuning (`configs/dataset/<ds>.yaml`); do not sweep
+`dataset.gamma` for a single model.
 
 ### Scenario C: a custom model
 
@@ -306,11 +311,20 @@ Only load checkpoints created by team members: `joblib.load` can run arbitrary c
 
 ### 5.1 Tables and figures
 
+The committed figures and tables are regenerated, without running any model, by:
 ```powershell
-python -m svmscale.analysis.plots --dataset covtype
+.\scripts\reproduce.ps1 -Mode full -SkipRun
+```
+or one step at a time (`--include-default` keeps the untuned models, drawn dashed, as in the
+committed figures):
+```powershell
+python -m svmscale.analysis.plots --dataset covtype --include-default
 ```
 ```powershell
-python -m svmscale.analysis.stats --dataset covtype --reference rbf_svm
+python -m svmscale.analysis.stats --dataset covtype --reference rbf_svm --include-default
+```
+```powershell
+python -m svmscale.analysis.stats --dataset covtype --reference rff_svm --include-default
 ```
 - `results/figures/<protocol>/<dataset>/`: F1-F4 and F7, `.pdf` for the report, `.png` for a
   quick look, plus `summary.csv` (the numbers behind every figure).
@@ -325,11 +339,14 @@ Neither command runs a model; both finish in seconds. Markdown/LaTeX table gener
 
 - `results/` = **official** numbers, committed. The report uses only this directory. Only the
   machine assigned to official runs writes here, by setting `paths.results` in
-  `configs/local/default.yaml`.
+  `configs/local/default.yaml`. Everyone else running `reproduce.ps1 -Mode full` passes
+  `-Results results_local/full`, otherwise their rows mix with the official machine's and the
+  analysis refuses the directory.
 - `results_local/` = the **default** for every other run (trials, unconfigured machines); not
   committed, never in the report.
-- Each `results/<protocol>/<dataset>/` holds numbers from one machine only; `plots` raises if
-  several machines are mixed.
+- Each `results/<protocol>/<dataset>/` holds numbers from one machine only, and from one BLAS
+  thread setting (`threads_per_job`, default 1); `plots` and `stats` raise if either is mixed,
+  and warn when models ran with different `n_workers` (CPU contention).
 - `status=pretrained` rows = models trained elsewhere (scenario D), accuracy only.
 
 ### 5.3 Why a model is missing from a figure
@@ -344,7 +361,7 @@ than one configuration of the same model (only the latest `config_hash` is kept)
 |---|---|
 | `model`, `dataset`, `protocol` | Model, data, kind of experiment |
 | `n_train`, `seed` | Training-set size and seed of the run |
-| `status` | `ok`, `timeout` (time limit exceeded), `skipped` (a smaller n already timed out), `skipped_oom_budget`, `error`, `pretrained` |
+| `status` | `ok`, `timeout` (time limit exceeded), `skipped` (a smaller n already timed out), `error`. Reserved, not produced yet: `skipped_oom_budget`, `pretrained` |
 | `acc`, `macro_f1`, `balanced_acc` | Measured on the fixed test set (val set under `protocol=tuning`) |
 | `t_fit_s`, `t_pred_s` | Training and prediction time in seconds |
 | `peak_fit_mem_mb`, `baseline_mem_mb` | Peak process memory at the end of training, and memory after loading data; training's own share is the difference (figure F3) |
@@ -353,7 +370,9 @@ than one configuration of the same model (only the latest `config_hash` is kept)
 | `converged` | `false` when the solver hit its iteration limit |
 | `params_status` | `tuned` or `default` |
 | `config_hash`, `src_hash`, `git_commit`, `host` | Traceability: which config, code, commit and machine |
-| `n_workers` | Parallel jobs during measurement (affects timing; mention in Limitations) |
+| `n_workers` | Parallel jobs during measurement (affects timing through contention; mention in Limitations) |
+| `threads_per_job` | BLAS threads of the job (1 by default, so fit times compare at equal threads) |
+| `timeout_s` | Time limit for fit and for predict when the job ran |
 
 ### 5.5 Reviewing a PR
 
@@ -409,7 +428,9 @@ To change a file outside your part, open an Issue describing the need instead of
 | `unknown parameter 'x'` (with *did you mean ...* or *valid: ...*) | The config's parameter name differs from `__init__` | Fix the name in the config or the class |
 | `cannot import: ...` | Wrong class path, missing file, or an import error inside the file | Run `python -c "import svmscale.models.<file>"` to see the original error |
 | `gamma is null` | The dataset config has no gamma | Set `gamma` in `configs/dataset/<dataset>.yaml` |
-| Finishes at once, every job `done, skipped` | These jobs already have results for this config and code | As designed. To rerun: `rerun=true` |
+| Finishes at once, every job `done, skipped` | These jobs already have results for this config and code | As designed. To rerun: `rerun=true`. After raising `timeout_s`, `retry_timeouts=true` reruns only the timed-out and skipped jobs |
+| `the local split ... differs from split_sha256` | Your download or library version produced a different split | Run `python -m svmscale.data.prepare --verify` and compare library versions with `requirements.txt` |
+| `MixedThreadsError` from `plots`/`stats` | Rows of one directory ran with different `threads_per_job` | Rerun the affected model with the same setting (default 1), or pass `--allow-mixed-threads` for a draft |
 | Every seed gives identical results | The class has no `random_state` parameter | Rename the random parameter to `random_state` |
 | Model missing from a figure | `params_status` is still `default`, or several configurations | See 5.3 |
 | Results not in `results/` | No `configs/local/default.yaml` pointing `paths.results` at `results/`, so they went to `results_local/` | Look in `results_local/`; official numbers come from the assigned machine |

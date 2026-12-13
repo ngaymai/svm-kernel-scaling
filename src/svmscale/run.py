@@ -22,7 +22,7 @@ from omegaconf import DictConfig
 
 from svmscale.config import config_dir, config_hash, load
 from svmscale.data.splits import load_meta
-from svmscale.experiment.executor import execute
+from svmscale.experiment.executor import default_threads_per_job, execute
 from svmscale.experiment.jobs import Job, describe, plan, resolve_n_grid
 from svmscale.models.builder import source_hash
 from svmscale.tracking.env import save_snapshot, snapshot
@@ -49,6 +49,19 @@ def run(plain: dict[str, Any]) -> int:
         log.error("%s", e)
         return 2
     pool_size = meta["sizes"]["pool"]
+    ref = ds.get("split_sha256")
+    if ref and meta["split_sha256"] != ref:
+        log.error(
+            "%s: the local split (%s...) differs from split_sha256 in configs/dataset/%s.yaml "
+            "(%s...). Results would not be comparable; run "
+            "python -m svmscale.data.prepare --dataset %s --verify",
+            ds["name"],
+            meta["split_sha256"][:12],
+            ds["name"],
+            ref[:12],
+            ds["name"],
+        )
+        return 2
 
     n_values, dropped = resolve_n_grid(proto["n_grid"], pool_size)
     if dropped:
@@ -63,7 +76,7 @@ def run(plain: dict[str, Any]) -> int:
         split_part=proto["split_part"],
         n_values=n_values,
         seeds=proto["seeds"],
-        done=store.done_keys(),
+        done=store.done_keys(retry_timeouts=plain["retry_timeouts"]),
         rerun=plain["rerun"],
         max_seeds=model.get("max_seeds"),
         deterministic=bool(model.get("deterministic", False)),
@@ -112,6 +125,8 @@ def run(plain: dict[str, Any]) -> int:
         "gamma": gamma,
         "host": plain["host_label"],
         "n_workers": plain["n_workers"],
+        "threads_per_job": plain["threads_per_job"] or default_threads_per_job(plain["n_workers"]),
+        "timeout_s": proto["timeout_s"],
         "git_commit": (git["commit"] or "")[:12] + ("-dirty" if git["dirty"] else ""),
         "env_file": env_path.name,
     }

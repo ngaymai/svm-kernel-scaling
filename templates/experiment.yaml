@@ -6,6 +6,6 @@ defaults:
   - override /dataset: covtype   # file name in configs/dataset/
   - override /model: rbf_svm     # file name in configs/model/
 model:
-  params_status: tuned           # REQUIRED: without it the results are hidden from report figures
+  params_status: tuned           # REQUIRED: without it the results count as untuned (hidden, or dashed with --include-default)
   hparams:                       # tuned parameters only; names must exist in the model config hparams
     C: 8.0

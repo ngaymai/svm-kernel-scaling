@@ -9,8 +9,9 @@
 #
 # Each model runs as its own command, from configs/experiment/<dataset>_<model>.yaml when tuned
 # values exist, otherwise with its defaults (drawn dashed). On Covertype the kernel
-# approximations and the MLP run with 2 parallel jobs (about 14 GB per job at the full pool);
-# WORKERS forces one value for every model.
+# approximations and the MLP run with 2 parallel jobs (about 14 GB per job at the full pool),
+# everything else with 4, one BLAS thread per job; WORKERS forces one value for every model.
+# Statistical tests are computed against the RBF SVM and against RFF (5-seed paired t-tests).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -37,7 +38,8 @@ model_args() {  # experiment file if tuned values exist, else the default model 
 }
 worker_args() {
   if [[ -n "${WORKERS:-}" ]]; then echo "n_workers=$WORKERS"; return; fi
-  if [[ "$MODE" == full && "$1" == covtype && " rff_svm nystroem_svm mlp " == *" $2 "* ]]; then echo "n_workers=2"; fi
+  [[ "$MODE" == full ]] || return 0
+  if [[ "$1" == covtype && " rff_svm nystroem_svm mlp " == *" $2 "* ]]; then echo "n_workers=2"; else echo "n_workers=4"; fi
 }
 
 step() {
@@ -59,8 +61,12 @@ if [[ "${SKIP_RUN:-0}" != "1" ]]; then
   done
 fi
 for ds in $DATASETS; do
-  base=(--root "$RESULTS" --protocol "$PROTOCOL" --dataset "$ds" "${FILTER[@]}")
+  base=(--root "$RESULTS" --protocol "$PROTOCOL" --dataset "$ds" ${FILTER[@]+"${FILTER[@]}"})
   step "Figures: $ds" -m svmscale.analysis.plots "${base[@]}"
-  step "Statistical tests: $ds" -m svmscale.analysis.stats --reference "$REFERENCE" "${base[@]}"
+  step "Statistical tests vs $REFERENCE: $ds" -m svmscale.analysis.stats --reference "$REFERENCE" "${base[@]}"
+  if [[ " $MODELS " == *" rff_svm "* && "$REFERENCE" != rff_svm ]]; then
+    step "Statistical tests vs rff_svm: $ds" -m svmscale.analysis.stats --reference rff_svm \
+      --root "$RESULTS" --protocol "$PROTOCOL" --dataset "$ds" --include-default
+  fi
 done
 echo; echo "Done in $((SECONDS - start)) s. Figures: $RESULTS/figures/$PROTOCOL/, tables: $RESULTS/tables/$PROTOCOL/"

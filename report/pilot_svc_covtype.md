@@ -12,14 +12,17 @@ scaling run executes 4 jobs in parallel, this pilot ran one job at a time.
 | Model | `SVC(kernel="rbf", C=32, gamma=4/54, cache_size=1000, tol=1e-3)` (tuned, see [`tuning_covtype.md`](tuning_covtype.md)) |
 | Data | Covertype, standardised; nested stratified training subsets of the pool, seed 0; evaluated on the 50,000-sample test set |
 | n | 5k, 10k, 20k, 40k, 80k |
-| Execution | One job at a time (`n_workers=1`), each in its own process |
+| Execution | One job at a time (`n_workers=1`), 6 BLAS threads (libsvm itself is single-threaded: CPU time = wall time), each job in its own process |
 | Machine | `laptop-i7-9750h`: Intel i7-9750H (6 cores), 32 GB RAM, Windows 11, Python 3.10.11, scikit-learn 1.7.2 |
 
 Command:
 
 ```powershell
-python -m svmscale.run experiment=covtype_rbf_svm "protocol.n_grid=[5000,10000,20000,40000,80000]" "protocol.seeds=[0]" n_workers=1 "paths.results=results_local/pilot"
+python -m svmscale.run experiment=covtype_rbf_svm "protocol.n_grid=[5000,10000,20000,40000,80000]" "protocol.seeds=[0]" n_workers=1 threads_per_job=6 "paths.results=results_local/pilot"
 ```
+
+The pilot uses the scaling protocol, so its rows land in `results_local/pilot/scaling/covtype/`;
+the committed copy is `results/pilot/covtype/` (moved by hand, with its env snapshot).
 
 ## Results
 

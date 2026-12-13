@@ -12,15 +12,18 @@ Timings are **uncontended**: one job at a time.
 | Model | `SVC(kernel="rbf", C=8, gamma=1/784, cache_size=1000, tol=1e-3)` (tuned, see [`tuning_fashion_mnist.md`](tuning_fashion_mnist.md)) |
 | Data | Fashion-MNIST, standardised; nested stratified training subsets of the pool, seed 0; evaluated on the standard 10,000-image test set |
 | n | 5k, 10k, 20k, 40k, 50k (= the full pool) |
-| Execution | One job at a time (`n_workers=1`), each in its own process |
+| Execution | One job at a time (`n_workers=1`), 6 BLAS threads (libsvm itself is single-threaded: CPU time = wall time), each job in its own process |
 | Machine | `laptop-i7-9750h`: Intel i7-9750H (6 cores), 32 GB RAM, Windows 11, Python 3.10.11, scikit-learn 1.7.2 |
 | Code | commit `b23a094`, clean working tree |
 
 Command:
 
 ```powershell
-python -m svmscale.run experiment=fashion_mnist_rbf_svm "protocol.n_grid=[5000,10000,20000,40000,null]" "protocol.seeds=[0]" n_workers=1 "paths.results=results_local/pilot"
+python -m svmscale.run experiment=fashion_mnist_rbf_svm "protocol.n_grid=[5000,10000,20000,40000,null]" "protocol.seeds=[0]" n_workers=1 threads_per_job=6 "paths.results=results_local/pilot"
 ```
+
+The pilot uses the scaling protocol, so its rows land in `results_local/pilot/scaling/fashion_mnist/`;
+the committed copy is `results/pilot/fashion_mnist/` (moved by hand, with its env snapshot).
 
 ## Results
 

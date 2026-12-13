@@ -17,10 +17,10 @@ choices fixed before the main experiment: how features are scaled, and the RBF b
 Commands:
 
 ```powershell
-python -m svmscale.run -m "experiment=covtype_rbf_svm,covtype_logreg" protocol=ablation "preprocess=none,standard,minmax,standard_continuous" ++model.max_seeds=null
-python -m svmscale.run -m model=rff_svm dataset=covtype protocol=ablation "preprocess=none,standard,minmax,standard_continuous"
-python -m svmscale.run -m experiment=covtype_rbf_svm protocol=ablation ++model.max_seeds=null "dataset.gamma=<γ* x 1/16, 1/4, 1, 4, 16>"
-python -m svmscale.run -m "model=rff_svm,nystroem_svm" dataset=covtype protocol=ablation "dataset.gamma=<same five values>"
+python -m svmscale.run -m "experiment=covtype_rbf_svm,covtype_logreg" protocol=ablation "preprocess=none,standard,minmax,standard_continuous" ++model.max_seeds=null n_workers=4 paths.results=results
+python -m svmscale.run -m model=rff_svm dataset=covtype protocol=ablation "preprocess=none,standard,minmax,standard_continuous" n_workers=4 paths.results=results
+python -m svmscale.run -m experiment=covtype_rbf_svm protocol=ablation ++model.max_seeds=null "dataset.gamma=0.004629629629629629,0.018518518518518517,0.07407407407407407,0.2962962962962963,1.1851851851851851" n_workers=4 paths.results=results
+python -m svmscale.run -m "model=rff_svm,nystroem_svm" dataset=covtype protocol=ablation "dataset.gamma=0.004629629629629629,0.018518518518518517,0.07407407407407407,0.2962962962962963,1.1851851851851851" n_workers=4 paths.results=results
 python -m svmscale.analysis.ablation --dataset covtype
 ```
 

@@ -22,6 +22,10 @@ from svmscale.data.splits import PARTS, SplitSpec, load_meta, make_split, verify
 from svmscale.utils.logging import setup_logging
 
 DEFAULT_DATASETS = ["covtype", "fashion_mnist"]
+REF_MISMATCH = (
+    "FAILED: this split differs from split_sha256 in configs/dataset/<name>.yaml, so results "
+    "are not comparable with the committed ones (different download or library version?)"
+)
 
 
 def load_dataset_config(name: str, config_dir: str | Path) -> dict:
@@ -67,8 +71,14 @@ def main(argv: list[str] | None = None) -> int:
         print(summary(name, args.root))
         if args.verify:
             good = verify_split(name, args.root)
-            ok &= good
             print(f"   verify: {'OK' if good else 'FAILED: files do not match meta.json'}")
+            ref = load_dataset_config(name, args.config_dir).get("split_sha256")
+            if ref:
+                same = load_meta(name, args.root)["split_sha256"] == ref
+                status = "OK, identical to the committed split" if same else REF_MISMATCH
+                print(f"   reference: {status}")
+                good &= same
+            ok &= good
     return 0 if ok else 1
 
 

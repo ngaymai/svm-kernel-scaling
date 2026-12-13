@@ -2,7 +2,7 @@
 # Settings for THIS machine. Copy to configs/local/default.yaml and edit.
 # default.yaml is not committed (see .gitignore).
 
-host_label: laptop-i7-9750h   # name the machine by its hardware, never by a person
+host_label: CHANGE-ME         # this machine's hardware, e.g. laptop-i7-9750h; never a person's name
 n_workers: 4                  # parallel jobs: <= physical cores, with enough RAM per job
 
 # Uncomment if needed:

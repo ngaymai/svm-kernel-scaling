@@ -7,6 +7,9 @@ Default filters (each one is logged, so readers know why a model is missing from
 3. **Keep only the latest configuration per model** (``config_hash`` of the newest row): after
    re-tuning, old results stay in the CSV but are not plotted.
 4. **Keep only the latest row per job** (``rerun=true`` appends rows with the same key).
+5. **One BLAS thread setting** across the kept rows: fit times of jobs run with different
+   ``threads_per_job`` are not comparable -> ``MixedThreadsError``. Different ``n_workers``
+   (parallel jobs, i.e. contention) are allowed but logged as a warning.
 """
 
 from __future__ import annotations
@@ -44,11 +47,17 @@ NUMERIC = [
     "kernel_err_fro",
     "kernel_err_max",
     "n_workers",
+    "threads_per_job",
+    "timeout_s",
 ]
 
 
 class MixedHostsError(RuntimeError):
     """A results directory contains data from several machines."""
+
+
+class MixedThreadsError(RuntimeError):
+    """The rows to compare were run with different numbers of BLAS threads per job."""
 
 
 def results_dir(root: str | Path, protocol: str, dataset: str) -> Path:
@@ -82,8 +91,9 @@ def load_results(
     *,
     include_default: bool = False,
     allow_mixed_hosts: bool = False,
+    allow_mixed_threads: bool = False,
 ) -> pd.DataFrame:
-    """Results filtered by the four rules in the module docstring."""
+    """Results filtered by the five rules in the module docstring."""
     df = read_raw(root, protocol, dataset)
     if df.empty:
         log.warning("No results in %s", results_dir(root, protocol, dataset))
@@ -113,8 +123,37 @@ def load_results(
             sorted(df.loc[old, "model"].unique()),
         )
     df = df[~old]
-    df = df.drop_duplicates("key", keep="last")
-    return df.reset_index(drop=True)
+    df = df.drop_duplicates("key", keep="last").reset_index(drop=True)
+    check_execution(df, results_dir(root, protocol, dataset), allow_mixed_threads)
+    return df
+
+
+def check_execution(df: pd.DataFrame, where: Path | str, allow_mixed_threads: bool = False) -> None:
+    """Refuse rows run with different BLAS threads; warn when ``n_workers`` differs."""
+    if "threads_per_job" not in df:
+        return
+    threads = df.groupby("model")["threads_per_job"].unique()
+    values = sorted({float(v) for vs in threads for v in vs if pd.notna(v)})
+    if df["threads_per_job"].isna().any():
+        log.warning("%s: some rows do not record threads_per_job", where)
+    if len(values) > 1:
+        detail = {m: sorted(float(v) for v in vs if pd.notna(v)) for m, vs in threads.items()}
+        msg = (
+            f"{where}: rows ran with different BLAS threads per job {detail}. Fit times are not "
+            "comparable; rerun with one threads_per_job (default 1)."
+        )
+        if not allow_mixed_threads:
+            raise MixedThreadsError(msg)
+        log.warning("%s", msg)
+    if "n_workers" in df:
+        workers = df.groupby("model")["n_workers"].unique()
+        if len({float(v) for vs in workers for v in vs if pd.notna(v)}) > 1:
+            log.warning(
+                "%s: models ran with different numbers of parallel jobs %s: their fit times "
+                "include different CPU contention",
+                where,
+                {m: sorted(float(v) for v in vs if pd.notna(v)) for m, vs in workers.items()},
+            )
 
 
 def summarize(df: pd.DataFrame, metric: str, statuses: tuple[str, ...] = ("ok",)) -> pd.DataFrame:
