@@ -97,6 +97,17 @@ def test_gamma_table_uses_standard_scaling_and_ratios(root):
     assert t.set_index("gamma_ratio").loc[1.0, "acc_mean"] == pytest.approx(0.80, abs=0.01)
 
 
+def test_gamma_sweep_alone_has_no_preprocessing_table(tmp_path):
+    store = ResultStore(result_path(tmp_path, "ablation", DS, "rbf_svm"))
+    for ratio in (0.25, 1.0, 4.0):
+        for seed in range(5):
+            store.append(_row("rbf_svm", "standard", G * ratio, seed, 0.8, config_hash=str(ratio),
+                              key=f"{ratio}-{seed}"))  # fmt: skip
+    df = ablation.load_ablation(tmp_path, DS)
+    assert ablation.preprocessing_table(df, G).empty
+    assert list(ablation.gamma_table(df, G)["gamma_ratio"]) == [0.25, 1.0, 4.0]
+
+
 def test_mixed_hosts_are_refused(root):
     store = ResultStore(result_path(root, "ablation", DS, "rbf_svm"))
     store.append(_row("rbf_svm", "standard", G, 9, 0.8, host="may-b"))

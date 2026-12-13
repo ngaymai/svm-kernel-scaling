@@ -97,7 +97,7 @@ official run (4 jobs; 2 for RFF, Nyström and the MLP on Covertype, for memory).
 | Scaling runs, figures F1–F4, F7, statistical tests | `scripts/reproduce.ps1 -Mode full` |
 | Hyperparameter tuning | [`report/tuning_covtype.md`](report/tuning_covtype.md), [`report/tuning_fashion_mnist.md`](report/tuning_fashion_mnist.md) (section *Commands*) |
 | RBF SVM cost pilots | [`report/pilot_svc_covtype.md`](report/pilot_svc_covtype.md), [`report/pilot_svc_fashion_mnist.md`](report/pilot_svc_fashion_mnist.md) |
-| Preprocessing and gamma ablations (F8, F9) | [`report/ablation_covtype.md`](report/ablation_covtype.md) |
+| Preprocessing and gamma ablations (F8, F9) | [`report/ablation_covtype.md`](report/ablation_covtype.md), [`report/ablation_fashion_mnist.md`](report/ablation_fashion_mnist.md) |
 | Clean-checkout reproducibility check | [`report/reproducibility.md`](report/reproducibility.md) |
 
 Timings are only comparable within one machine and one thread setting: the analysis refuses to
@@ -132,8 +132,8 @@ mix results from different hosts or different BLAS threads per job in one figure
 | Hyperparameter tuning (linear models, RBF SVM) | Done | Done |
 | RBF SVM cost pilot | Done | Done |
 | Scaling with n, all six models | Done | Done |
-| Preprocessing and gamma ablation | Done | — |
-| Tuning of RFF, Nyström, MLP; kernel approximation error vs D/m | In progress | In progress |
+| Preprocessing and gamma ablation | Done | Done (gamma only) |
+| Tuning of RFF, Nyström, MLP; kernel approximation error vs D/m (Long) | In progress | In progress |
 
 ## Repository layout
 

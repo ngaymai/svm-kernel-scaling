@@ -115,6 +115,8 @@ def preprocessing_table(df: pd.DataFrame, gamma_ref: float) -> pd.DataFrame:
     # part of this ablation
     n_preps = sub.groupby("model")["preprocess"].nunique()
     sub = sub[sub["model"].map(n_preps) > 1]
+    if sub.empty:  # only the gamma sweep was run on this dataset
+        return pd.DataFrame(columns=["model", "preprocess"])
     table = _summary(sub, ["model", "preprocess"])
     ok = sub[sub["status"] == "ok"]
     rows = []
@@ -231,8 +233,11 @@ def main(argv: list[str] | None = None) -> int:
     tables.mkdir(parents=True, exist_ok=True)
 
     prep = preprocessing_table(df, gamma_ref)
-    prep.to_csv(tables / "preprocessing.csv", index=False)
-    log.info("Wrote %s", tables / "preprocessing.csv")
+    if prep.empty:
+        log.info("No preprocessing ablation on %s (one preprocessing per model)", args.dataset)
+    else:
+        prep.to_csv(tables / "preprocessing.csv", index=False)
+        log.info("Wrote %s", tables / "preprocessing.csv")
     if prep["preprocess"].nunique() > 1:
         for p in save_figure(
             plot_preprocessing(prep, df), figures, "F8_preprocessing", args.formats
