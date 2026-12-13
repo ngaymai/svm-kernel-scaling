@@ -6,5 +6,8 @@ split_seed: 0
 val_size: 10000
 n_features: 784
 n_classes: 10
-gamma: 0.0012755102040816326  # = 1/784, i.e. gamma="scale" after StandardScaler; replace with gamma* after tuning
-gamma_status: default        # default | tuned
+# Shared gamma* for every kernel model (SVC, RFF, Nystroem): SVC tuned on val, n=10k, grid
+# C 2^[-1:11:2] x gamma (1/784)*2^[-4:4:2]; best C=8, gamma=1/784, val acc 0.8743
+# Source: results/tables/tuning/fashion_mnist/best.csv
+gamma: 0.0012755102040816326  # = 1/784 = the default gamma; tuning confirmed it
+gamma_status: tuned          # default | tuned

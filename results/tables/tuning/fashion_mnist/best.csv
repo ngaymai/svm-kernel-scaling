@@ -1,0 +1,4 @@
+model,acc,t_fit_s,n_configs,n_timeout,n_not_converged,C,gamma,D_or_m,at_edge
+linear_svm,0.8304,20.536722699995156,11,0,3,0.0078125,,,
+logreg,0.8438,7.817945900009363,11,0,0,0.0078125,,,
+rbf_svm,0.8743,9.35113929999352,35,0,0,8.0,0.0012755102040816,,

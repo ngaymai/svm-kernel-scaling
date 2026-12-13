@@ -1,0 +1,10 @@
+# @package _global_
+# Tuned on Fashion-MNIST val, n=10k, seed 0 (C 2^[-15:5:2]; C=2^-7 and 2^-5 tie at 0.8438, the smaller is kept).
+# Source: results/tables/tuning/fashion_mnist/best.csv. Command: python -m svmscale.analysis.tuning --dataset fashion_mnist
+defaults:
+  - override /dataset: fashion_mnist
+  - override /model: logreg
+model:
+  params_status: tuned
+  hparams:
+    C: 0.0078125   # val acc 0.8438
