@@ -48,6 +48,10 @@ Power law `t = a * n^k` fitted on the three largest n:
 | Support vectors | 0.81 | 0.80 |
 | Peak memory in fit | 0.78 | 0.60 |
 
+In the parallel scaling run (4 jobs at a time) the same fits were 1.3–2.2x slower and the
+exponent fitted from n = 10k drops to 1.56: CPU contention inflates the small-n times more. Quote
+the exponents above, measured one job at a time.
+
 ## Observations
 
 - **The exact SVM trains on the full pool in about 3 minutes.** Fashion-MNIST's pool is ten times

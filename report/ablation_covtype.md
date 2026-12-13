@@ -45,8 +45,10 @@ Figure: `results/figures/ablation/covtype/F8_preprocessing.png`.
 
 **Observations**
 
-- **Without scaling, both kernel models collapse** (SVC 0.488, RFF 0.444, close to always
-  predicting the majority class at 0.488). Elevation and the distance columns range over
+- **Without scaling, and with γ* tuned on standardised features, both kernel models collapse**
+  (SVC 0.488, RFF 0.444, close to always predicting the majority class at 0.488). This shows that
+  γ must match the scale of the features, not that unscaled data cannot work: an unscaled model
+  with its own, much smaller γ would do better. Elevation and the distance columns range over
   thousands, so with γ* every pair of points is "far": the RBF kernel is essentially zero
   everywhere and carries no information. The SVC also becomes 4x slower (25 s vs 6 s) and
   returns the same prediction for every seed (std 0.000). Logistic regression loses much less
@@ -71,7 +73,9 @@ Figure: `results/figures/ablation/covtype/F8_preprocessing.png`.
 | 4 | 0.776 | 0.700 | 0.715 | 10.0 | 6,851 |
 | 16 | 0.743 | 0.545 | 0.606 | 22.1 | 9,121 |
 
-Mean test accuracy over 5 seeds (standard deviations 0.001–0.004). Figures:
+Mean test accuracy over 5 seeds (standard deviations 0.001–0.004). This sweep is evaluated on the
+**test set** to describe sensitivity; it was not used to choose γ (γ* comes from the validation
+set). Figures:
 `results/figures/ablation/covtype/F9_gamma_acc.png`, `F9_gamma_t_fit.png`.
 
 **Observations**
@@ -96,7 +100,8 @@ Mean test accuracy over 5 seeds (standard deviations 0.001–0.004). Figures:
   these effects at 200k may differ.
 - RFF and Nyström use default D, m and C. Their absolute accuracies will change after tuning;
   the direction of the effects (scaling matters; large γ hurts the approximations) is unlikely to.
-- γ was held at γ* for every preprocessing, which penalises min-max (see above).
+- γ was held at γ* for every preprocessing, which penalises min-max and makes "none"
+  degenerate (see above).
 - The γ ablation of the approximations varies γ only; the kernel approximation error itself is
   measured in experiment E2 (Long).
 
