@@ -50,6 +50,7 @@ interrupted run can simply be restarted.
 | Hyperparameter tuning, Covertype | Done: [`report/tuning_covtype.md`](report/tuning_covtype.md) |
 | Hyperparameter tuning, Fashion-MNIST | Done: [`report/tuning_fashion_mnist.md`](report/tuning_fashion_mnist.md) |
 | RBF SVM cost pilot, Covertype | Done: [`report/pilot_svc_covtype.md`](report/pilot_svc_covtype.md) |
+| RBF SVM cost pilot, Fashion-MNIST | Done: [`report/pilot_svc_fashion_mnist.md`](report/pilot_svc_fashion_mnist.md) |
 | Scaling with n, Covertype | Done: figures in `results/figures/scaling/covtype/`, tests in `results/tables/scaling/covtype/` (RFF, Nystroem, MLP still untuned) |
 | Preprocessing and gamma ablation, Covertype | Done: [`report/ablation_covtype.md`](report/ablation_covtype.md) |
 | Scaling with n, Fashion-MNIST | Not run yet |
