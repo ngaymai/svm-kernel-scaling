@@ -30,7 +30,3 @@ class ConfigError(ValueError):
 
 def errors(issues: Iterable[Issue]) -> list[Issue]:
     return [i for i in issues if i.level == "error"]
-
-
-def warnings_(issues: Iterable[Issue]) -> list[Issue]:
-    return [i for i in issues if i.level == "warning"]

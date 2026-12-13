@@ -60,6 +60,17 @@ Heatmap: `results/figures/tuning/covtype/tune_rbf_svm.pdf`.
 - **Logistic regression is flat for C ≥ 0.125** (0.7233-0.7245); any value in that range would do.
   LinearSVC is flat for C ≥ 0.03125 (0.7163-0.7171) and its fit time rises with C (0.6 s to 3.5 s).
 
+## Commands
+
+One configuration per run of the sweep (`-m`), one job at a time:
+
+```powershell
+python -m svmscale.run -m protocol=tuning dataset=covtype model=logreg "model.hparams.C=3.0517578125e-05,0.0001220703125,0.00048828125,0.001953125,0.0078125,0.03125,0.125,0.5,2.0,8.0,32.0" n_workers=1
+python -m svmscale.run -m protocol=tuning dataset=covtype model=linear_svm "model.hparams.C=3.0517578125e-05,0.0001220703125,0.00048828125,0.001953125,0.0078125,0.03125,0.125,0.5,2.0,8.0,32.0" n_workers=1
+python -m svmscale.run -m protocol=tuning dataset=covtype model=rbf_svm "model.hparams.C=0.5,2.0,8.0,32.0,128.0,512.0,2048.0" "dataset.gamma=0.004629629629629629,0.018518518518518517,0.07407407407407407,0.2962962962962963,1.1851851851851851" n_workers=1
+python -m svmscale.analysis.tuning --dataset covtype
+```
+
 ## Sources
 
 | File | Contents |

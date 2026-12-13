@@ -67,6 +67,17 @@ Heatmap: `results/figures/tuning/fashion_mnist/tune_rbf_svm.pdf`.
 - **Logistic regression peaks at C = 2^-7 and 2^-5** (0.8438) and degrades on both sides; the
   smaller C is kept, the faster of the two fits.
 
+## Commands
+
+One configuration per run of the sweep (`-m`), one job at a time:
+
+```powershell
+python -m svmscale.run -m protocol=tuning dataset=fashion_mnist model=logreg "model.hparams.C=3.0517578125e-05,0.0001220703125,0.00048828125,0.001953125,0.0078125,0.03125,0.125,0.5,2.0,8.0,32.0" n_workers=1
+python -m svmscale.run -m protocol=tuning dataset=fashion_mnist model=linear_svm "model.hparams.C=3.0517578125e-05,0.0001220703125,0.00048828125,0.001953125,0.0078125,0.03125,0.125,0.5,2.0,8.0,32.0" n_workers=1
+python -m svmscale.run -m protocol=tuning dataset=fashion_mnist model=rbf_svm "model.hparams.C=0.5,2.0,8.0,32.0,128.0,512.0,2048.0" "dataset.gamma=7.971938775510203e-05,0.00031887755102040814,0.0012755102040816326,0.00510204081632653,0.02040816326530612" n_workers=1
+python -m svmscale.analysis.tuning --dataset fashion_mnist
+```
+
 ## Sources
 
 | File | Contents |

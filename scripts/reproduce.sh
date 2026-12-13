@@ -5,28 +5,40 @@
 #   bash scripts/reproduce.sh full             # real scaling protocol; writes to results/
 #
 # Optional environment variables: DATASETS, MODELS, WORKERS, RESULTS, HOST_LABEL, REFERENCE, PYTHON,
-# INCLUDE_DEFAULT=1, SKIP_RUN=1. The runner skips finished jobs, so rerunning is safe.
+# TUNED_ONLY=1, SKIP_RUN=1. The runner skips finished jobs, so rerunning is safe.
+#
+# Each model runs as its own command, from configs/experiment/<dataset>_<model>.yaml when tuned
+# values exist, otherwise with its defaults (drawn dashed). On Covertype the kernel
+# approximations and the MLP run with 2 parallel jobs (about 14 GB per job at the full pool);
+# WORKERS forces one value for every model.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 MODE="${1:-quick}"
 DATASETS="${DATASETS:-covtype fashion_mnist}"
-MODELS="${MODELS:-logreg,linear_svm,rbf_svm,rff_svm,nystroem_svm,mlp}"
+MODELS="${MODELS:-logreg linear_svm rbf_svm rff_svm nystroem_svm mlp}"
 REFERENCE="${REFERENCE:-rbf_svm}"
 PYTHON="${PYTHON:-python}"
-INCLUDE_DEFAULT="${INCLUDE_DEFAULT:-0}"
+TUNED_ONLY="${TUNED_ONLY:-0}"
 
 case "$MODE" in
-  quick) PROTOCOL=quick;   RESULTS="${RESULTS:-results_local/reproduce}"; INCLUDE_DEFAULT=1 ;;
+  quick) PROTOCOL=quick;   RESULTS="${RESULTS:-results_local/reproduce}"; TUNED_ONLY=0 ;;
   full)  PROTOCOL=scaling; RESULTS="${RESULTS:-results}" ;;
   *) echo "MODE must be quick or full" >&2; exit 2 ;;
 esac
 
 COMMON=("protocol=$PROTOCOL" "paths.results=$RESULTS")
-[[ -n "${WORKERS:-}" ]] && COMMON+=("n_workers=$WORKERS")
 [[ -n "${HOST_LABEL:-}" ]] && COMMON+=("host_label=$HOST_LABEL")
 FILTER=()
-[[ "$INCLUDE_DEFAULT" == "1" ]] && FILTER+=(--include-default)
+[[ "$TUNED_ONLY" != "1" ]] && FILTER+=(--include-default)
+
+model_args() {  # experiment file if tuned values exist, else the default model config
+  if [[ -f "configs/experiment/$1_$2.yaml" ]]; then echo "experiment=$1_$2"; else echo "model=$2 dataset=$1"; fi
+}
+worker_args() {
+  if [[ -n "${WORKERS:-}" ]]; then echo "n_workers=$WORKERS"; return; fi
+  if [[ "$MODE" == full && "$1" == covtype && " rff_svm nystroem_svm mlp " == *" $2 "* ]]; then echo "n_workers=2"; fi
+}
 
 step() {
   echo; echo "==> $1"; shift
@@ -40,7 +52,10 @@ for ds in $DATASETS; do
 done
 if [[ "${SKIP_RUN:-0}" != "1" ]]; then
   for ds in $DATASETS; do
-    step "Run $PROTOCOL on $ds" -m svmscale.run -m "model=$MODELS" "dataset=$ds" "${COMMON[@]}"
+    for model in $MODELS; do
+      # shellcheck disable=SC2046  # model_args/worker_args return space-separated overrides
+      step "Run $PROTOCOL on $ds: $model" -m svmscale.run $(model_args "$ds" "$model") $(worker_args "$ds" "$model") "${COMMON[@]}"
+    done
   done
 fi
 for ds in $DATASETS; do

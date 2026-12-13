@@ -9,6 +9,12 @@
     -Mode quick : checks the pipeline in minutes (small n, 1 seed); writes to results_local/reproduce.
     -Mode full  : the real scaling protocol; writes to results/. Takes hours.
 
+    Each model runs as its own command. A model with tuned values in
+    configs/experiment/<dataset>_<model>.yaml runs from that file; the others run with their
+    default hyperparameters (and are drawn dashed). On Covertype the kernel approximations and the
+    MLP run with 2 parallel jobs instead of 4: at the full pool one RFF or Nystroem job needs
+    about 14 GB. Pass -Workers to force one value for every model.
+
 .EXAMPLE
     .\scripts\reproduce.ps1 -Mode quick
 .EXAMPLE
@@ -25,7 +31,7 @@ param(
     [string]$HostLabel = "",
     [string]$Reference = "rbf_svm",
     [string]$Python = "python",
-    [switch]$IncludeDefault,
+    [switch]$TunedOnly,
     [switch]$SkipRun
 )
 
@@ -35,7 +41,6 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 if ($Mode -eq "quick") {
     $protocol = "quick"
     if (-not $Results) { $Results = "results_local/reproduce" }
-    $IncludeDefault = $true  # quick also works before tuning
 } else {
     $protocol = "scaling"
     if (-not $Results) { $Results = "results" }
@@ -56,10 +61,23 @@ function Invoke-Step([string]$Title, [string[]]$Arguments) {
 }
 
 $common = @("protocol=$protocol", "paths.results=$Results")
-if ($Workers -gt 0) { $common += "n_workers=$Workers" }
 if ($HostLabel) { $common += "host_label=$HostLabel" }
+# Untuned models are plotted (dashed) unless -TunedOnly; quick mode always keeps them.
 $filter = @()
-if ($IncludeDefault) { $filter += "--include-default" }
+if (-not $TunedOnly -or $Mode -eq "quick") { $filter += "--include-default" }
+# Models that need 2 parallel jobs on Covertype (memory at the full pool).
+$memoryHeavy = @("rff_svm", "nystroem_svm", "mlp")
+
+function Get-ModelArgs([string]$ds, [string]$model) {
+    if (Test-Path "configs/experiment/${ds}_${model}.yaml") { return @("experiment=${ds}_${model}") }
+    return @("model=$model", "dataset=$ds")
+}
+
+function Get-WorkerArgs([string]$ds, [string]$model) {
+    if ($Workers -gt 0) { return @("n_workers=$Workers") }
+    if ($Mode -eq "full" -and $ds -eq "covtype" -and $memoryHeavy -contains $model) { return @("n_workers=2") }
+    return @()
+}
 
 $start = Get-Date
 foreach ($ds in $Datasets) {
@@ -68,9 +86,11 @@ foreach ($ds in $Datasets) {
 
 if (-not $SkipRun) {
     foreach ($ds in $Datasets) {
-        Invoke-Step "Run $protocol on $ds" (
-            @("-m", "svmscale.run", "-m", "model=$($Models -join ',')", "dataset=$ds") + $common
-        )
+        foreach ($model in $Models) {
+            Invoke-Step "Run $protocol on ${ds}: $model" (
+                @("-m", "svmscale.run") + (Get-ModelArgs $ds $model) + (Get-WorkerArgs $ds $model) + $common
+            )
+        }
     }
 }
 
