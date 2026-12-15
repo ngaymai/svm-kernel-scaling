@@ -1,0 +1,14 @@
+# @package _global_
+# Tuned on Covertype val, n=10k, seed 0 (C 2^[-5:15:2] x D {500,1000,2000,4000}; gamma fixed in the dataset).
+# Machine: ryzen5-7640hs-ubuntu. Source: results_ptl/tables/tuning/covtype/best_per_D_rff_svm.csv;
+# report/tuning_approximations.md. D = 2000 is the memory budget of a 16 GB machine at n = 200k
+# (D = 4000 scores 0.7770 but needs ~22 GB there); C = 8 is the best C at every D.
+# scripts/benchmark.sh caps n at 200k for this model on Covertype (the full pool does not fit in 16 GB).
+defaults:
+  - override /dataset: covtype
+  - override /model: rff_svm
+model:
+  params_status: tuned
+  hparams:
+    C: 8.0              # val acc 0.7716 at D = 2000
+    n_components: 2000

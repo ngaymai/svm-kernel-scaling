@@ -1,0 +1,12 @@
+# @package _global_
+# Tuned on Fashion-MNIST val, n=10k, seed 0 (C 2^[-5:15:2] x D {500,1000,2000,4000}; gamma fixed in the dataset).
+# Machine: ryzen5-7640hs-ubuntu. Source: results_ptl/tables/tuning/fashion_mnist/best_per_D_rff_svm.csv;
+# report/tuning_approximations.md. D = 4000 fits a 16 GB machine at the full pool (50k).
+defaults:
+  - override /dataset: fashion_mnist
+  - override /model: rff_svm
+model:
+  params_status: tuned
+  hparams:
+    C: 2.0              # val acc 0.8667
+    n_components: 4000

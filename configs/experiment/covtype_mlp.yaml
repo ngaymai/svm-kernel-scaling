@@ -1,0 +1,15 @@
+# @package _global_
+# Tuned on Covertype val, n=10k, seed 0: hidden {128, 256-128, 512-256, 1024-512} x alpha {1e-5..1e-1}
+# x lr {3e-4, 1e-3, 3e-3, 1e-2} (46 configurations). Machine: ryzen5-7640hs-ubuntu.
+# Source: results_ptl/tables/tuning/covtype/top_mlp.csv; report/tuning_approximations.md.
+# Best was 1024-512 (0.7975); 512-256 is 0.0010 behind, within one standard error (0.0028),
+# with a quarter of the weights and half the fit time: one-standard-error rule.
+defaults:
+  - override /dataset: covtype
+  - override /model: mlp
+model:
+  params_status: tuned
+  hparams:
+    hidden_layer_sizes: [512, 256]
+    alpha: 0.01
+    learning_rate_init: 0.003   # val acc 0.7965

@@ -67,6 +67,7 @@ SCHEMA: list[str] = [
     "peak_fit_mem_mb",  # peak at the end of fit: the training memory, used for figure F3
     "threads_per_job",  # BLAS threads the job ran with: fit times are compared at equal threads
     "timeout_s",  # time limit for fit and for predict when the job ran
+    "hparams",  # JSON of model.hparams: identifies configurations whose parameters have no column
 ]
 
 log = logging.getLogger(__name__)

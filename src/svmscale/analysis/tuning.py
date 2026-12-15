@@ -19,6 +19,7 @@ Writes ``<root>/tables/tuning/<dataset>/`` (``best.csv``, ``grid_<model>.csv``) 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -46,6 +47,36 @@ from svmscale.utils.logging import get_logger, setup_logging  # noqa: E402
 log = get_logger("svmscale.analysis.tuning")
 
 PARAM_COLS = ["C", "gamma", "D_or_m"]
+HP_PREFIX = "hp_"  # columns unpacked from the ``hparams`` JSON (e.g. the MLP's parameters)
+_HP_SKIP = {"C", "n_components"}  # already have their own columns (C, D_or_m)
+# Budget parameters: a larger value is (almost) always better and costs more, so the best point
+# sitting at the largest value is expected, not a sign the grid is too narrow. D (RFF features) and
+# m (Nystroem landmarks) are chosen by memory/time budget from best_per_budget(), not by edge.
+_NO_EDGE_CHECK = {"D_or_m"}
+
+
+def _hp_value(v):
+    """List-valued parameters (hidden_layer_sizes) become a string such as '256-128'."""
+    if isinstance(v, (list, tuple)):
+        return "-".join(str(x) for x in v)
+    return v
+
+
+def expand_hparams(df: pd.DataFrame) -> pd.DataFrame:
+    """Add one ``hp_<name>`` column per entry of the ``hparams`` JSON (rows without it: NaN)."""
+    if "hparams" not in df or df["hparams"].isna().all():
+        return df
+    parsed = df["hparams"].map(lambda s: json.loads(s) if isinstance(s, str) and s else {})
+    keys = sorted({k for d in parsed for k in d} - _HP_SKIP)
+    for k in keys:
+        col = parsed.map(lambda d, k=k: _hp_value(d.get(k)))
+        num = pd.to_numeric(col, errors="coerce")
+        df[HP_PREFIX + k] = num if num.notna().sum() == col.notna().sum() else col
+    return df
+
+
+def param_cols(df: pd.DataFrame) -> list[str]:
+    return PARAM_COLS + sorted(c for c in df.columns if c.startswith(HP_PREFIX))
 
 
 def load_tuning(
@@ -59,12 +90,12 @@ def load_tuning(
     if len(hosts) > 1 and not allow_mixed_hosts:
         raise MixedHostsError(f"Tuning results mix several machines: {hosts}")
     df = df.sort_values("timestamp").drop_duplicates("key", keep="last")
-    return df.reset_index(drop=True)
+    return expand_hparams(df.reset_index(drop=True))
 
 
 def varying_params(df: pd.DataFrame) -> list[str]:
     """Parameters that actually vary in a model's grid."""
-    return [c for c in PARAM_COLS if c in df and df[c].nunique(dropna=True) > 1]
+    return [c for c in param_cols(df) if c in df and df[c].nunique(dropna=True) > 1]
 
 
 def best_configs(df: pd.DataFrame, metric: str = "acc") -> pd.DataFrame:
@@ -89,13 +120,57 @@ def best_configs(df: pd.DataFrame, metric: str = "acc") -> pd.DataFrame:
         for p in varying_params(d):
             values = sorted(d[p].dropna().unique())
             row[p] = best[p]
-            if best[p] in (values[0], values[-1]):
+            if p not in _NO_EDGE_CHECK and best[p] in (values[0], values[-1]):
                 edges.append(p)
-        for p in PARAM_COLS:
-            row.setdefault(p, best.get(p))
+        for p in param_cols(d):
+            if p in PARAM_COLS or pd.notna(best.get(p)):
+                row.setdefault(p, best.get(p))
         row["at_edge"] = ",".join(edges)
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+def top_table(
+    df: pd.DataFrame, model: str, metric: str = "acc", n_val: int | None = None, k: int = 10
+) -> pd.DataFrame:
+    """The k best usable configurations of a model, with how far each is from the best.
+
+    With ``n_val`` (validation size) a standard error of the best score is computed,
+    ``se = sqrt(p (1 - p) / n_val)``; ``within_1se`` marks configurations whose score is
+    statistically indistinguishable from the best one (the "one standard error" rule:
+    among those, a cheaper or more regularised configuration is a defensible choice).
+    """
+    d = df[df["model"] == model]
+    not_conv = d["converged"].eq(False) if "converged" in d else pd.Series(False, d.index)
+    ok = d[(d["status"] == "ok") & d[metric].notna() & ~not_conv]
+    ok = ok.sort_values([metric, "t_fit_s"], ascending=[False, True])
+    cols = [*varying_params(d), metric, "t_fit_s", "peak_fit_mem_mb", "n_sv"]
+    out = ok[[c for c in cols if c in ok]].head(k).reset_index(drop=True)
+    if len(out):
+        best = out[metric].iloc[0]
+        out["gap_to_best"] = best - out[metric]
+        if n_val:
+            se = float(np.sqrt(best * (1 - best) / n_val))
+            out["within_1se"] = out["gap_to_best"] <= se
+            out.attrs["se"] = se
+    return out
+
+
+def best_per_budget(df: pd.DataFrame, model: str, metric: str = "acc") -> pd.DataFrame:
+    """For RFF/Nystroem: the best C at each D (or m), with its fit time and memory.
+
+    Choose D from this table by the memory/time budget of the largest n to be run, then take the
+    C of that row. Empty when the model has no varying ``D_or_m``.
+    """
+    d = df[df["model"] == model]
+    if "D_or_m" not in varying_params(d):
+        return pd.DataFrame()
+    not_conv = d["converged"].eq(False) if "converged" in d else pd.Series(False, d.index)
+    ok = d[(d["status"] == "ok") & d[metric].notna() & ~not_conv]
+    ok = ok.sort_values([metric, "t_fit_s"], ascending=[False, True])
+    cols = ["D_or_m", "C", metric, "t_fit_s", "peak_fit_mem_mb"]
+    out = ok.groupby("D_or_m", as_index=False).head(1)[[c for c in cols if c in ok]]
+    return out.sort_values("D_or_m").reset_index(drop=True)
 
 
 def grid_table(df: pd.DataFrame, model: str, metric: str = "acc") -> pd.DataFrame:
@@ -177,6 +252,19 @@ def plot_curve(df: pd.DataFrame, model: str, metric: str = "acc") -> Figure:
     return fig
 
 
+def _val_size(dataset: str) -> int | None:
+    """``val_size`` from ``configs/dataset/<dataset>.yaml``, or None."""
+    try:
+        from omegaconf import OmegaConf
+
+        from svmscale.config import config_dir
+
+        path = config_dir() / "dataset" / f"{dataset}.yaml"
+        return int(OmegaConf.load(path).get("val_size")) if path.exists() else None
+    except Exception:  # noqa: BLE001 - only used for an informative column
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Summarise tuning results and select hyperparameters.")
     ap.add_argument("--root", default="results")
@@ -185,8 +273,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--metric", default="acc")
     ap.add_argument("--formats", nargs="+", default=["png", "pdf"])
     ap.add_argument("--allow-mixed-hosts", action="store_true")
+    ap.add_argument(
+        "--n-val",
+        type=int,
+        default=None,
+        help="validation size, for the standard error in top_<model>.csv (default: from the "
+        "dataset config)",
+    )
     args = ap.parse_args(argv)
     setup_logging("INFO")
+    if args.n_val is None:
+        args.n_val = _val_size(args.dataset)
 
     df = load_tuning(
         args.root, args.dataset, args.protocol, allow_mixed_hosts=args.allow_mixed_hosts
@@ -203,6 +300,27 @@ def main(argv: list[str] | None = None) -> int:
     for model in sorted(df["model"].unique()):
         grid_table(df, model, args.metric).to_csv(tables / f"grid_{model}.csv", index=False)
         n_params = len(varying_params(df[df["model"] == model]))
+        top = top_table(df, model, args.metric, args.n_val)
+        top.to_csv(tables / f"top_{model}.csv", index=False)
+        se = top.attrs.get("se")
+        log.info(
+            "%s: top %d configurations%s\n%s",
+            model,
+            len(top),
+            f" (best score's standard error = {se:.4f})" if se else "",
+            top.to_string(index=False),
+        )
+        per_d = best_per_budget(df, model, args.metric)
+        if not per_d.empty:
+            per_d.to_csv(tables / f"best_per_D_{model}.csv", index=False)
+            log.info(
+                "%s: best C at each D/m (choose D by budget)\n%s",
+                model,
+                per_d.to_string(index=False),
+            )
+        if n_params >= 3:
+            log.info("%s: %d varying parameters, no heatmap; see grid/top tables", model, n_params)
+            continue
         if n_params >= 2:
             fig = plot_heatmap(df, model, args.metric)
         elif n_params == 1:

@@ -1,0 +1,14 @@
+# @package _global_
+# Tuned on Covertype val, n=10k, seed 0 (C 2^[-5:15:2] x m {500,1000,2000,4000}; gamma fixed in the dataset).
+# Machine: ryzen5-7640hs-ubuntu. Source: results_ptl/tables/tuning/covtype/best_per_D_nystroem_svm.csv;
+# report/tuning_approximations.md. m = 2000 is the memory budget of a 16 GB machine at n = 200k
+# (pilot: 10.3 GiB peak, 1122 s fit at n = 200k; m = 4000 would need ~22 GB). C = 8 is the best C at m = 2000 and 4000.
+# scripts/benchmark.sh caps n at 200k for this model on Covertype (the full pool does not fit in 16 GB).
+defaults:
+  - override /dataset: covtype
+  - override /model: nystroem_svm
+model:
+  params_status: tuned
+  hparams:
+    C: 8.0              # val acc 0.7712 at m = 2000
+    n_components: 2000

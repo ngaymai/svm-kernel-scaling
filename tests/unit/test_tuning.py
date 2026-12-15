@@ -88,3 +88,62 @@ def test_param_format():
     assert tuning._fmt_param(8.0) == "2^3"
     assert tuning._fmt_param(0.25) == "2^-2"
     assert tuning._fmt_param(0.0185) == "0.0185"
+
+
+def _mlp_row(hidden, alpha, acc, t=1.0):
+    import json
+
+    hp = {"hidden_layer_sizes": hidden, "alpha": alpha, "learning_rate_init": 0.001}
+    r = _row("mlp", None, acc=acc, t=t)
+    r["key"] = r["config_hash"] = f"mlp-{hidden}-{alpha}"
+    r["hparams"] = json.dumps(hp, sort_keys=True)
+    return r
+
+
+def test_mlp_hparams_are_unpacked_and_selected(tmp_path):
+    rows = [
+        _mlp_row([128], 1e-4, 0.80),
+        _mlp_row([256, 128], 1e-4, 0.85),
+        _mlp_row([256, 128], 1e-3, 0.84),
+        _mlp_row([512, 256], 1e-3, 0.83),
+    ]
+    for r in rows:
+        ResultStore(result_path(tmp_path, "tuning", DS, "mlp")).append(r)
+    df = tuning.load_tuning(tmp_path, DS)
+    assert set(tuning.varying_params(df)) == {"hp_alpha", "hp_hidden_layer_sizes"}
+    best = tuning.best_configs(df).iloc[0]
+    assert best["hp_hidden_layer_sizes"] == "256-128" and best["hp_alpha"] == 1e-4
+    assert best["n_configs"] == 4
+
+
+def test_top_table_one_standard_error(tmp_path):
+    for r in (_mlp_row([128], 1e-4, 0.800), _mlp_row([128], 1e-3, 0.797),
+              _mlp_row([256, 128], 1e-4, 0.780)):  # fmt: skip
+        ResultStore(result_path(tmp_path, "tuning", DS, "mlp")).append(r)
+    top = tuning.top_table(tuning.load_tuning(tmp_path, DS), "mlp", n_val=10000)
+    # se = sqrt(0.8 * 0.2 / 10000) = 0.004: 0.797 is within, 0.780 is not
+    assert top["within_1se"].tolist() == [True, True, False]
+    assert abs(top.attrs["se"] - 0.004) < 1e-9
+
+
+def test_rows_without_hparams_still_work(root):
+    df = tuning.load_tuning(root, DS)
+    assert not any(c.startswith("hp_") for c in df.columns)
+
+
+def test_budget_parameter_not_flagged_and_best_per_d(tmp_path):
+    rows = []
+    for D in (500, 1000, 2000):
+        for C in (0.5, 2.0, 8.0):
+            r = _row("rff_svm", C, 0.1, acc=0.7 + D / 1e5 - abs(C - 2.0) / 100)
+            r["key"] = r["config_hash"] = f"rff-{D}-{C}"
+            r["D_or_m"] = D
+            rows.append(r)
+    for r in rows:
+        ResultStore(result_path(tmp_path, "tuning", DS, "rff_svm")).append(r)
+    df = tuning.load_tuning(tmp_path, DS)
+    best = tuning.best_configs(df).iloc[0]
+    assert best["D_or_m"] == 2000 and best["at_edge"] == ""
+    per_d = tuning.best_per_budget(df, "rff_svm")
+    assert per_d["D_or_m"].tolist() == [500, 1000, 2000]
+    assert per_d["C"].tolist() == [2.0, 2.0, 2.0]

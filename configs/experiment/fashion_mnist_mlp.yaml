@@ -1,0 +1,14 @@
+# @package _global_
+# Tuned on Fashion-MNIST val, n=10k, seed 0: hidden {128, 256-128, 512-256, 1024-512} x alpha {1e-5..1e-2}
+# x lr {3e-4, 1e-3, 3e-3} (40 configurations). Machine: ryzen5-7640hs-ubuntu.
+# Source: results_ptl/tables/tuning/fashion_mnist/top_mlp.csv; report/tuning_approximations.md.
+# The larger 1024-512 does not improve (best 0.8699), so 512-256 is interior.
+defaults:
+  - override /dataset: fashion_mnist
+  - override /model: mlp
+model:
+  params_status: tuned
+  hparams:
+    hidden_layer_sizes: [512, 256]
+    alpha: 0.0001
+    learning_rate_init: 0.001   # val acc 0.8717

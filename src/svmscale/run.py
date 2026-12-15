@@ -12,6 +12,7 @@ finished ones -> run in parallel with a timeout -> append one row per finished j
 
 from __future__ import annotations
 
+import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -129,6 +130,7 @@ def run(plain: dict[str, Any]) -> int:
         "timeout_s": proto["timeout_s"],
         "git_commit": (git["commit"] or "")[:12] + ("-dirty" if git["dirty"] else ""),
         "env_file": env_path.name,
+        "hparams": json.dumps(dict(model["hparams"]), sort_keys=True, default=str),
     }
 
     def make_payload(job: Job) -> dict[str, Any]:
