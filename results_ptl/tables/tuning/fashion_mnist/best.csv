@@ -1,0 +1,4 @@
+model,acc,t_fit_s,n_configs,n_timeout,n_not_converged,hp_alpha,hp_hidden_layer_sizes,hp_learning_rate_init,C,gamma,D_or_m,at_edge
+mlp,0.8717,7.420668490005482,36,0,0,0.0001,512-256,0.001,,,,hp_hidden_layer_sizes
+nystroem_svm,0.8719,38.02860962100385,44,0,1,,,,8.0,0.0012755102040816,4000.0,
+rff_svm,0.8667,24.68533280200063,44,0,0,,,,2.0,0.0012755102040816,4000.0,
